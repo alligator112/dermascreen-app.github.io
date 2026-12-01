@@ -1,42 +1,56 @@
 {% extends 'base.html' %}
-{% block title %}Результат обработки — ДермаСкрин{% endblock %}
+{% block title %}Результат — ДермаСкрин{% endblock %}
 
 {% block content %}
-<main class="shell result-page">
-  <a class="back-link" href="{{ url_for('index', style=style) }}" data-home><span aria-hidden="true">‹</span> Загрузить другой снимок</a>
+<main class="shell result-page {{ 'is-danger' if verdict.danger else 'is-calm' }}">
+  <a class="back-link" href="{{ url_for('index', style=style) }}"><span aria-hidden="true">‹</span> Проверить другой снимок</a>
   <section class="workbench result-workbench" aria-labelledby="result-title">
-    {% set flagged = score is not none and score >= threshold %}
-    <div class="intro result-copy">
-      <p class="capture-label{% if flagged %} is-flagged{% endif %}">
-        {% if flagged %}Модель отметила снимок{% elif score is not none %}Модель не отметила снимок{% else %}Обычное фото{% endif %}
-      </p>
-      {% if flagged %}
-      <h1 id="result-title">Запишитесь к дерматологу</h1>
-      <p class="result-lead">Покажите родинку врачу на очном осмотре. Модель может ошибаться. Дерматолог оценит, нужна ли дополнительная проверка.</p>
-      {% else %}
-      <h1 id="result-title">Когда стоит обратиться к дерматологу</h1>
-      <p class="result-lead">Запишитесь на осмотр, если родинка появилась недавно, меняется, отличается от других, зудит, кровоточит или у неё есть признак из памятки.</p>
-      <p class="result-note">{% if score is none %}Оценка доступна только для снимков через дерматоскоп.{% else %}Модель может пропустить меланому даже на снимке через дерматоскоп.{% endif %}</p>
-      {% endif %}
-      <a class="guide-link" href="#abcde">Памятка ABCDE <span aria-hidden="true">↓</span></a>
-      {% if score is not none %}
+    <div class="result-copy">
+      <p class="capture-label">{{ verdict.badge }}</p>
+      <h2 id="result-title">{{ verdict.title }}</h2>
+      <p class="result-lead">{{ verdict.lead }}</p>
+
+      <div class="score-block">
+        {% for score in verdict.scores %}
+        <div class="score-row">
+          <div class="score-head"><span>{{ score.label }}</span><b>{{ score.value }}</b></div>
+          <div class="bar"><i style="width: {{ score.width }}%"></i></div>
+        </div>
+        {% endfor %}
+        <p class="score-note">{{ verdict.note }}</p>
+      </div>
+
+      <div class="verdict">
+        <p class="verdict-title">Что можно сделать</p>
+        <ul class="next-steps">
+          {% for step in verdict.steps %}<li>{{ step }}</li>{% endfor %}
+        </ul>
+      </div>
+
+      <p class="caution">Модель может ошибаться и не заменяет врача. Решение о проверке принимает дерматолог.</p>
+
       <details class="analysis-details">
-        <summary>Детали анализа</summary>
+        <summary>Как модель получила результат</summary>
         <dl class="metrics">
-          <div><dt>Балл модели</dt><dd>{{ '%.3f'|format(score)|replace('.', ',') }}</dd></div>
-          <div><dt>Порог сигнала</dt><dd>{{ '%.3f'|format(threshold)|replace('.', ',') }}</dd></div>
+          {% for term, value in verdict.metrics %}
+          <div><dt>{{ term }}</dt><dd>{{ value }}</dd></div>
+          {% endfor %}
         </dl>
-        <p>Модель отмечает снимок, если балл достигает порога. Эти числа нужны для работы модели. Диагноз определяет врач.</p>
+        <p>{{ verdict.model_line }}</p>
+        <p class="analysis-note">Порог выбран на валидации и зафиксирован до проверки на тесте. Снимок обработан локально и не сохраняется.</p>
       </details>
-      {% endif %}
+
+      <a class="action action-secondary" href="{{ url_for('index', style=style) }}">Проверить другой снимок</a>
     </div>
+
     <div class="photo-stage">
       <figure class="photo-result">
-        <img src="{{ photo }}" alt="Загруженный вами снимок">
-        <figcaption><span>Ваш снимок · {{ capture }}</span><span>{{ dimensions[0] }} × {{ dimensions[1] }} пикс.</span></figcaption>
+        <img src="{{ photo }}" alt="Загруженный снимок">
+        <figcaption><span>{{ capture }}</span><span>{{ dimensions[0] }} × {{ dimensions[1] }} пикс.</span></figcaption>
       </figure>
     </div>
   </section>
+
   {% include 'abcde.html' %}
 </main>
 {% endblock %}

@@ -22,3 +22,6 @@ Thumbs.db
 
 # --- Точки отката ---
 backup_rollback/
+
+# --- Node.js (вспомогательные конвертации) ---
+node_modules/

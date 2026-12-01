@@ -1,5 +1,7 @@
+/* Оформление, предпросмотр снимка и примеры для Flask-версии. */
 const themes = document.querySelectorAll('[data-theme]');
 const themeField = document.querySelector('input[name="style"]');
+const MAX_BYTES = 15 * 1024 * 1024;
 
 for (const link of themes) {
   link.addEventListener('click', (event) => {
@@ -34,24 +36,37 @@ if (input) {
   const form = input.form;
   const submit = form.querySelector('[data-submit]');
   let objectUrl;
+  let submitting = false;
+
+  function showError(message) {
+    error.hidden = !message;
+    error.textContent = message || '';
+  }
 
   function showFile() {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = undefined;
     preview.removeAttribute('src');
     const file = input.files[0];
-    const tooLarge = file && file.size > 12 * 1024 * 1024;
+    const tooLarge = Boolean(file && file.size > MAX_BYTES);
     const visible = Boolean(file && !tooLarge);
-    error.hidden = !tooLarge;
-    error.textContent = tooLarge ? 'Файл больше 12 МБ. Выберите снимок меньшего размера.' : '';
-    submit.disabled = Boolean(tooLarge);
-    fileName.textContent = visible ? file.name : '';
+    showError(tooLarge ? 'Файл больше 15 МБ. Выберите снимок меньшего размера.' : '');
+    submit.disabled = !visible;
+    fileName.textContent = visible ? `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} МБ` : '';
     prompt.hidden = visible;
     preview.hidden = replace.hidden = !visible;
     if (visible) {
       objectUrl = URL.createObjectURL(file);
       preview.src = objectUrl;
     }
+  }
+
+  function setFile(file, label) {
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    showFile();
+    if (label) fileName.textContent = label;
   }
 
   preview.addEventListener('error', () => {
@@ -68,17 +83,49 @@ if (input) {
     event.preventDefault();
     picker.classList.remove('is-over');
     if (!event.dataTransfer.files.length) return;
-    const transfer = new DataTransfer();
-    transfer.items.add(event.dataTransfer.files[0]);
-    input.files = transfer.files;
-    showFile();
+    const file = event.dataTransfer.files[0];
+    if (file.size > MAX_BYTES) {
+      showError('Файл больше 15 МБ. Выберите снимок меньшего размера.');
+      return;
+    }
+    setFile(file);
   });
+
+  for (const button of document.querySelectorAll('[data-example]')) {
+    button.addEventListener('click', async () => {
+      try {
+        button.disabled = true;
+        const response = await fetch(button.dataset.example);
+        if (!response.ok) throw new Error('example failed');
+        const blob = await response.blob();
+        const name = (button.dataset.example.split('/').pop() || 'example.jpg');
+        const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
+        const radio = form.querySelector(`input[name="capture"][value="${button.dataset.type}"]`);
+        if (radio) radio.checked = true;
+        setFile(file, 'Пример снимка');
+        submit.disabled = false;
+        form.requestSubmit();
+      } catch (err) {
+        showError('Не удалось загрузить пример. Выберите свой снимок.');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   window.addEventListener('pageshow', () => {
+    submitting = false;
     showFile();
-    submit.textContent = 'Продолжить';
+    submit.textContent = 'Проверить снимок';
   });
-  form.addEventListener('submit', () => {
-    submit.textContent = 'Обрабатываем снимок…';
+
+  form.addEventListener('submit', (event) => {
+    if (submitting) {
+      event.preventDefault();
+      return;
+    }
+    submitting = true;
+    submit.textContent = 'Обрабатываю снимок…';
     submit.disabled = true;
   });
 }

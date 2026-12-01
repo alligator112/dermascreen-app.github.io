@@ -1,46 +1,103 @@
 {% extends 'base.html' %}
-{% block title %}Загрузка снимка — ДермаСкрин{% endblock %}
+{% block title %}Проверка родинки по фото — ДермаСкрин{% endblock %}
 
 {% block content %}
 <main class="shell">
-  <div class="workbench">
-  <section class="intro" aria-labelledby="page-title">
-    <h1 id="page-title">Загрузите фото родинки</h1>
-    <p class="lead">Добавьте свой снимок и укажите, как он сделан.</p>
-    <p class="scope-note">Анализ доступен для снимков через дерматоскоп. Если родинка меняется, зудит или кровоточит, обратитесь к дерматологу.</p>
-    <a class="guide-link" href="#abcde">Памятка ABCDE <span aria-hidden="true">↓</span></a>
+  <section class="workbench" aria-labelledby="page-title">
+    <div class="intro">
+      <p class="eyebrow">Учебный проект · не медицинский прибор</p>
+      <h1 id="page-title">Проверьте родинку по фото</h1>
+      <p class="lead">Загрузите снимок — нейросеть оценит, насколько он похож на опасное образование, и подскажет, стоит ли показаться дерматологу.</p>
+      <ul class="hero-facts">
+        <li>Дерматоскопия и обычные фото</li>
+        <li>Снимок не сохраняется</li>
+        <li>Результат за несколько секунд</li>
+      </ul>
+      <p class="scope-note">Это не диагноз и не замена врачу. Если родинка меняется, зудит, кровоточит или отличается от других — обратитесь к дерматологу, даже если модель ничего не нашла.</p>
+    </div>
+
+    <form action="{{ url_for('predict') }}" method="post" enctype="multipart/form-data" class="upload-panel" id="upload-form">
+      <input type="hidden" name="style" value="{{ style }}">
+      <fieldset>
+        <legend>Тип снимка</legend>
+        <div class="capture-options capture-cards">
+          {% for value, label in capture_types.items() %}
+          <label class="capture-card">
+            <input type="radio" name="capture" value="{{ value }}" {% if capture == value %}checked{% endif %}>
+            <span class="capture-card-body">
+              <strong>{{ label }}</strong>
+              <small>{% if value == 'photo' %}С телефона или камеры{% else %}Снимок через дерматоскоп{% endif %}</small>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <label class="file-picker" id="file-picker">
+        <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" required aria-describedby="file-format">
+        <span class="file-picker-prompt" id="picker-prompt">
+          <span class="picker-symbol" aria-hidden="true"></span>
+          <strong>Выберите снимок</strong>
+          <span>или перетащите файл сюда</span>
+        </span>
+        <img class="selected-photo" id="selected-photo" hidden alt="Предпросмотр выбранного снимка">
+        <span class="replace-photo" id="replace-photo" hidden>Заменить снимок</span>
+      </label>
+      <div class="file-meta">
+        <p id="file-format">JPG, PNG или WebP до 15 МБ</p>
+        <p id="file-name" aria-live="polite"></p>
+      </div>
+      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      <p class="form-error" id="file-error" role="alert" hidden></p>
+      <button type="submit" class="action" data-submit disabled>Проверить снимок</button>
+      <p class="model-status">Модель загружается при первом анализе — это может занять несколько секунд.</p>
+
+      <div class="examples">
+        <p>Нет снимка под рукой? Попробуйте пример:</p>
+        <div class="example-buttons">
+          <button type="button" class="link-button" data-example="{{ url_for('static', filename='examples/mel-phone.jpg') }}" data-type="photo">Меланома, фото с телефона</button>
+          <button type="button" class="link-button" data-example="{{ url_for('static', filename='examples/nev-phone.jpg') }}" data-type="photo">Обычная родинка, фото с телефона</button>
+          <button type="button" class="link-button" data-example="{{ url_for('static', filename='examples/mel-dermoscopy.jpg') }}" data-type="dermoscopy">Меланома, дерматоскопия</button>
+          <button type="button" class="link-button" data-example="{{ url_for('static', filename='examples/nev-dermoscopy.jpg') }}" data-type="dermoscopy">Обычная родинка, дерматоскопия</button>
+        </div>
+      </div>
+    </form>
   </section>
 
-  <form action="{{ url_for('predict') }}" method="post" enctype="multipart/form-data" class="upload-panel">
-    <input type="hidden" name="style" value="{{ style }}">
-    <fieldset>
-      <legend>Тип снимка</legend>
-      <div class="capture-options">
-        {% for value, label in capture_types.items() %}
-        <label><input type="radio" name="capture" value="{{ value }}" {% if capture == value %}checked{% endif %}><span>{{ label }}</span></label>
-        {% endfor %}
-      </div>
-    </fieldset>
-
-    <label for="photo" class="file-picker">
-      <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" required aria-describedby="file-format">
-      <span class="file-picker-prompt">
-        <span class="picker-symbol" aria-hidden="true"></span>
-        <strong>Выбрать снимок</strong>
-        <span>или перетащить сюда</span>
-      </span>
-      <img class="selected-photo" hidden alt="Предпросмотр выбранного снимка">
-      <span class="replace-photo" hidden>Заменить снимок</span>
-    </label>
-    <div class="file-meta">
-      <p id="file-format">JPG, PNG или WebP до 12 МБ</p>
-      <p id="file-name" aria-live="polite"></p>
+  <section class="info-section" id="how" aria-labelledby="how-title">
+    <div class="info-head">
+      <h2 id="how-title">Как это работает</h2>
+      <p>Снимок обрабатывается локально и не сохраняется. Модель оценивает визуальное сходство с открытыми размеченными наборами.</p>
     </div>
-    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-    <p class="form-error" id="file-error" role="alert" hidden></p>
-    <button type="submit" class="action" data-submit>Продолжить</button>
-  </form>
-  </div>
+    <ol class="steps">
+      <li>
+        <span class="step-number" aria-hidden="true">1</span>
+        <h3>Выбираете снимок</h3>
+        <p>Подойдёт фото с телефона или снимок через дерматоскоп. Чем резче и ближе снята родинка, тем полезнее результат.</p>
+      </li>
+      <li>
+        <span class="step-number" aria-hidden="true">2</span>
+        <h3>Модель сравнивает</h3>
+        <p>Нейросеть обучена на открытых наборах дерматоскопических и клинических снимков и оценивает визуальное сходство с опасными образованиями.</p>
+      </li>
+      <li>
+        <span class="step-number" aria-hidden="true">3</span>
+        <h3>Получаете подсказку</h3>
+        <p>Если сходство высокое — сайт предложит записаться к дерматологу. Если низкое — напомнит, за чем наблюдать и когда идти к врачу.</p>
+      </li>
+    </ol>
+
+    <div class="honesty">
+      <h3>Что важно знать</h3>
+      <ul>
+        <li><strong>Это учебный проект.</strong> Сайт не медицинское изделие, не ставит диагноз и не заменяет осмотр.</li>
+        <li><strong>Модель ошибается в обе стороны.</strong> Может пропустить опасное образование и может лишний раз встревожить. На дерматоскопических снимках она находит около 60% меланом и ошибочно отмечает около 10% доброкачественных; на обычных фото с телефона чувствительность ниже.</li>
+        <li><strong>Данные для обычных фото</strong> — клинические снимки с телефона (PAD-UFES-20), а не домашние фотографии. На домашнем фото ошибок может быть больше.</li>
+        <li><strong>Решение всегда за врачом.</strong> Если вас что-то насторожило — не ждите «плохого» результата сайта, просто запишитесь к дерматологу.</li>
+      </ul>
+    </div>
+  </section>
+
   {% include 'abcde.html' %}
 </main>
 {% endblock %}

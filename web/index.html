@@ -1,263 +1,230 @@
-<!DOCTYPE html>
-<html lang="ru">
+<!doctype html>
+<html lang="ru" data-style="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ДермаСкрин — учебная демонстрация</title>
+  <title>ДермаСкрин — проверка родинки по фото</title>
+  <meta name="description" content="Учебный проект: нейросеть оценивает, похож ли снимок родинки на опасное образование, и подсказывает, стоит ли обратиться к врачу. Это не диагноз.">
+  <meta name="theme-color" content="#f6f7fa">
+  <meta property="og:title" content="ДермаСкрин — проверка родинки по фото">
+  <meta property="og:description" content="Загрузите снимок — нейросеть оценит сходство с опасными образованиями. Учебный проект, не медицинский прибор.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
-  <script src="ref_probs.js"></script>
+  <script defer src="config.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
-  <div class="container">
-    <header class="hero">
-      <div class="logo">🤖 ДермаСкрин</div>
-      <h1>Учебная демонстрация нейросети</h1>
-      <p class="subtitle">Выберите размеченный снимок — увидите исходный класс и ответ модели как учебное сравнение.</p>
-      <div class="disclaimer-note">⚠️ Это <strong>не диагноз</strong> и не оценка личного риска. Модель проверялась на <strong>дерматоскопических</strong> снимках HAM10000.</div>
-    </header>
+  <header class="site-header shell">
+    <a class="wordmark" href="./" aria-label="ДермаСкрин — на главную">
+      <span class="brand-mark" aria-hidden="true"></span>ДермаСкрин
+    </a>
+    <nav class="header-nav" aria-label="Разделы">
+      <a href="#how">Как это работает</a>
+      <a href="#abcde">Памятка ABCDE</a>
+      <div class="styles" role="group" aria-label="Оформление">
+        <button type="button" data-theme="light" aria-pressed="true">Светлый</button>
+        <button type="button" data-theme="ink" aria-pressed="false">Графит</button>
+      </div>
+    </nav>
+  </header>
 
-    <main class="card">
-      <h2>🔬 Выберите пример (класс известен заранее)</h2>
-
-      <div id="model-status" class="model-status loading">
-        <span class="spinner"></span> Загрузка модели… (подождите несколько секунд)
+  <main class="shell">
+    <section class="workbench" aria-labelledby="page-title">
+      <div class="intro">
+        <p class="eyebrow">Учебный проект · не медицинский прибор</p>
+        <h1 id="page-title">Проверьте родинку по фото</h1>
+        <p class="lead">Загрузите снимок — нейросеть оценит, насколько он похож на опасное образование, и подскажет, стоит ли показаться дерматологу.</p>
+        <ul class="hero-facts">
+          <li>Работает прямо в браузере</li>
+          <li>Фото не отправляется на сервер</li>
+          <li>Результат за несколько секунд</li>
+        </ul>
+        <p class="scope-note">Это не диагноз и не замена врачу. Если родинка меняется, зудит, кровоточит или отличается от других — обратитесь к дерматологу, даже если модель ничего не нашла.</p>
       </div>
 
-      <div class="gallery" id="gallery"></div>
+      <form class="upload-panel" id="upload-form" novalidate>
+        <fieldset>
+          <legend>Тип снимка</legend>
+          <div class="capture-options capture-cards">
+            <label class="capture-card">
+              <input type="radio" name="capture" value="photo" checked>
+              <span class="capture-card-body">
+                <strong>Обычное фото</strong>
+                <small>С телефона или камеры</small>
+              </span>
+            </label>
+            <label class="capture-card">
+              <input type="radio" name="capture" value="dermoscopy">
+              <span class="capture-card-body">
+                <strong>Дерматоскопия</strong>
+                <small>Снимок через дерматоскоп</small>
+              </span>
+            </label>
+          </div>
+        </fieldset>
 
-      <p class="study-note">
-        В учебном режиме загрузка собственных фотографий отключена. Работа идёт только
-        с заранее размеченными примерами.
-      </p>
+        <label class="file-picker" id="file-picker">
+          <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="file-format">
+          <span class="file-picker-prompt" id="picker-prompt">
+            <span class="picker-symbol" aria-hidden="true"></span>
+            <strong>Выберите снимок</strong>
+            <span>или перетащите файл сюда</span>
+          </span>
+          <img class="selected-photo" id="selected-photo" hidden alt="Предпросмотр выбранного снимка">
+          <span class="replace-photo" id="replace-photo" hidden>Заменить снимок</span>
+        </label>
+        <div class="file-meta">
+          <p id="file-format">JPG, PNG или WebP до 15 МБ</p>
+          <p id="file-name" aria-live="polite"></p>
+        </div>
 
-      <div id="result" style="display:none;">
-        <div class="result-top">
-          <img id="thumb" class="thumb" alt="Пример">
-          <div class="comparison">
-            <div class="orig-class">
-              <span class="cmp-label">Исходный класс (разметка)</span>
-              <strong id="orig-name"></strong>
-              <span class="example-dx" id="orig-meta"></span>
+        <p class="form-error" id="file-error" role="alert" hidden></p>
+
+        <button type="submit" class="action" id="submit-button">Проверить снимок</button>
+        <p class="model-status" id="model-status" aria-live="polite">Модель загрузится при первом анализе — это займёт несколько секунд.</p>
+
+        <div class="examples">
+          <p>Нет снимка под рукой? Попробуйте пример:</p>
+          <div class="example-buttons">
+            <button type="button" class="link-button" data-example="examples/mel-phone.jpg" data-type="photo">Меланома, фото с телефона</button>
+            <button type="button" class="link-button" data-example="examples/nev-phone.jpg" data-type="photo">Обычная родинка, фото с телефона</button>
+            <button type="button" class="link-button" data-example="examples/mel-dermoscopy.jpg" data-type="dermoscopy">Меланома, дерматоскопия</button>
+            <button type="button" class="link-button" data-example="examples/nev-dermoscopy.jpg" data-type="dermoscopy">Обычная родинка, дерматоскопия</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <section class="result-page" id="result" hidden aria-labelledby="result-title">
+      <a class="back-link" href="#top" id="result-back"><span aria-hidden="true">‹</span> Проверить другой снимок</a>
+      <div class="workbench result-workbench">
+        <div class="result-copy">
+          <p class="capture-label" id="result-badge">Результат</p>
+          <h2 id="result-title">Обработка результата</h2>
+          <p class="result-lead" id="result-lead"></p>
+
+          <div class="score-block" id="score-block">
+            <div class="score-row" id="score-row-main">
+              <div class="score-head"><span id="score-main-label">Сходство с опасными образованиями</span><b id="score-main-value">–</b></div>
+              <div class="bar"><i id="score-main-bar"></i></div>
             </div>
+            <div class="score-row" id="score-row-second" hidden>
+              <div class="score-head"><span>Сходство с другими раками кожи</span><b id="score-second-value">–</b></div>
+              <div class="bar"><i id="score-second-bar"></i></div>
+            </div>
+            <p class="score-note" id="score-note">Оценка модели от 0 до 100 — это не вероятность болезни. Модель может ошибаться.</p>
           </div>
+
+          <div class="verdict" id="verdict" hidden>
+            <p class="verdict-title">Что можно сделать</p>
+            <ul class="next-steps" id="next-steps"></ul>
+          </div>
+
+          <p class="caution" id="caution">Модель может ошибаться и не заменяет врача. Решение о проверке принимает дерматолог.</p>
+
+          <details class="analysis-details">
+            <summary>Как модель получила результат</summary>
+            <dl class="metrics" id="details-metrics"></dl>
+            <p id="details-model"></p>
+            <p class="analysis-note">Порог тревоги выбран на валидационной части и зафиксирован до проверки на тесте. Фото обработано локально в браузере и никуда не отправлялось.</p>
+          </details>
+
+          <button type="button" class="action action-secondary" id="again-button">Проверить другой снимок</button>
         </div>
 
-        <div class="probabilities">
-          <div class="prob-row">
-            <span>Ответ модели</span>
-            <span id="badge" class="badge badge-green">…</span>
-          </div>
-          <div class="prob-row">
-            <span>Процентиль сходства (0–100)</span>
-            <strong id="score" class="score-num">0</strong>
-          </div>
-          <div class="bar">
-            <div id="bar-fill" class="bar-fill bar-green" style="width:0%"></div>
-          </div>
-          <div class="prob-row muted">
-            <span id="score-note"></span>
-          </div>
-        </div>
-
-        <div class="recommendation">
-          <h3>Как читать этот результат</h3>
-          <p>
-            Модель оценивает только визуальное сходство с опасными образованиями на
-            дерматоскопических снимках. Это <strong>учебное сравнение</strong>, а не оценка
-            личного риска и не диагноз.
-          </p>
-        </div>
-
-        <div class="abcde">
-          <h3>📋 Памятка самопроверки ABCDE</h3>
-          <ul id="abcde-list" class="abcde-grid"></ul>
-          <p class="abcde-foot">
-            Памятка — по материалам
-            <a href="https://www.aad.org/public/diseases/skin-cancer/abcdes-melanoma" target="_blank" rel="noopener">
-              Американской академии дерматологии (AAD)
-            </a>. При изменении, зуде, кровоточивости или любых сомнениях обратитесь к дерматологу.
-          </p>
-        </div>
-
-        <div class="disclaimer-box">
-          ⚠️ <strong>Дисклеймер.</strong> Это не медицинский прибор и не диагноз. Модель
-          проверялась на дерматоскопических снимках HAM10000 и не обучена на бытовых
-          фотографиях со смартфона.
-        </div>
-
-        <div class="actions">
-          <button class="btn-primary" id="again">🔁 Выбрать другой пример</button>
+        <div class="photo-stage">
+          <figure class="photo-result">
+            <img id="result-photo" alt="Ваш снимок">
+            <figcaption><span id="result-capture">Снимок</span><span id="result-dimensions"></span></figcaption>
+          </figure>
         </div>
       </div>
-    </main>
+    </section>
 
-    <footer class="foot source-note">
-      Источник снимков: HAM10000 (Tschandl P., Rosendahl C., Kittler H., 2018).
-      Лицензия: CC BY-NC 4.0 — некоммерческое использование с указанием авторства.
-    </footer>
-  </div>
+    <section class="info-section" id="how" aria-labelledby="how-title">
+      <div class="info-head">
+        <h2 id="how-title">Как это работает</h2>
+        <p>Фото остаётся в вашем браузере: модель целиком загружается на устройство, а снимок никуда не отправляется.</p>
+      </div>
+      <ol class="steps">
+        <li>
+          <span class="step-number" aria-hidden="true">1</span>
+          <h3>Выбираете снимок</h3>
+          <p>Подойдёт фото с телефона или снимок через дерматоскоп. Чем резче и ближе снята родинка, тем полезнее результат.</p>
+        </li>
+        <li>
+          <span class="step-number" aria-hidden="true">2</span>
+          <h3>Модель сравнивает</h3>
+          <p>Нейросеть обучена на открытых наборах дерматоскопических и клинических снимков и оценивает визуальное сходство с опасными образованиями.</p>
+        </li>
+        <li>
+          <span class="step-number" aria-hidden="true">3</span>
+          <h3>Получаете подсказку</h3>
+          <p>Если сходство высокое — сайт предложит записаться к дерматологу. Если низкое — напомнит, за чем наблюдать и когда идти к врачу.</p>
+        </li>
+      </ol>
 
-  <script>
-    const MODEL_PATH = 'model_tfjs/model.json';
-    const IMG_SIZE = 224;
-    const MODEL_VERSION = 'MobileNetV2 v1';
+      <div class="honesty">
+        <h3>Что важно знать</h3>
+        <ul>
+          <li><strong>Это учебный проект.</strong> Сайт не медицинское изделие, не ставит диагноз и не заменяет осмотр.</li>
+          <li><strong>Модель ошибается в обе стороны.</strong> Может пропустить опасное образование и может лишний раз встревожить. На дерматоскопических снимках она находит около 60% меланом и ошибочно отмечает около 10% доброкачественных; на обычных фото с телефона чувствительность ниже.</li>
+          <li><strong>Данные для обычных фото</strong> — клинические снимки с телефона (PAD-UFES-20), а не домашние фотографии. На домашнем фото ошибок может быть больше.</li>
+          <li><strong>Решение всегда за врачом.</strong> Если вас что-то насторожило — не ждите «плохого» результата сайта, просто запишитесь к дерматологу.</li>
+        </ul>
+      </div>
+    </section>
 
-    const EXAMPLES = [
-      { image_id: 'ISIC_0028361', dx: 'mel',   name_ru: 'Меланома',                     group: 'high' },
-      { image_id: 'ISIC_0024431', dx: 'bcc',   name_ru: 'Базальноклеточная карцинома',  group: 'high' },
-      { image_id: 'ISIC_0029634', dx: 'akiec', name_ru: 'Актинический кератоз',         group: 'high' },
-      { image_id: 'ISIC_0031536', dx: 'nv',    name_ru: 'Меланоцитарный невус',         group: 'low' },
-      { image_id: 'ISIC_0031753', dx: 'bkl',   name_ru: 'Доброкачественный кератоз',    group: 'low' },
-      { image_id: 'ISIC_0030579', dx: 'df',    name_ru: 'Дерматофиброма',               group: 'low' },
-      { image_id: 'ISIC_0028163', dx: 'vasc',  name_ru: 'Сосудистое образование',       group: 'low' },
-    ];
+    <section class="mole-guide" id="abcde" aria-labelledby="guide-title">
+      <div class="guide-header">
+        <h2 id="guide-title">Памятка ABCDE</h2>
+        <p>Пять признаков, на которые стоит обратить внимание при осмотре кожи.</p>
+      </div>
+      <dl class="sign-list">
+        <div class="sign">
+          <span class="sign-icon sign-asymmetry" aria-hidden="true"></span>
+          <dt><span lang="en">A</span> Асимметрия</dt>
+          <dd>Одна половина родинки отличается от другой.</dd>
+        </div>
+        <div class="sign">
+          <span class="sign-icon sign-border" aria-hidden="true"></span>
+          <dt><span lang="en">B</span> Края</dt>
+          <dd>Контур неровный, зубчатый или размытый.</dd>
+        </div>
+        <div class="sign">
+          <span class="sign-icon sign-color" aria-hidden="true"></span>
+          <dt><span lang="en">C</span> Цвет</dt>
+          <dd>В одной родинке заметны разные оттенки.</dd>
+        </div>
+        <div class="sign">
+          <span class="sign-icon sign-diameter" aria-hidden="true"></span>
+          <dt><span lang="en">D</span> Диаметр</dt>
+          <dd>Размер больше 6 мм заслуживает внимания. Меланома бывает и меньше.</dd>
+        </div>
+        <div class="sign">
+          <span class="sign-icon sign-evolving" aria-hidden="true"></span>
+          <dt><span lang="en">E</span> Изменения</dt>
+          <dd>Родинка меняет размер, форму или цвет со временем.</dd>
+        </div>
+      </dl>
+      <div class="guide-footer">
+        <p>Заметили хотя бы один из признаков? Запишитесь к дерматологу. По памятке нельзя поставить диагноз или исключить меланому.</p>
+        <a href="https://www.aad.org/public/diseases/skin-cancer/abcdes-melanoma" target="_blank" rel="noopener">Американская академия дерматологии<span class="external" aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
 
-    const GROUP_LABELS = { high: 'опасная группа', low: 'доброкачественная группа' };
-
-    const ABCDE = [
-      ['A', 'Asymmetry — асимметрия', 'половинки образования несимметричны'],
-      ['B', 'Border — края', 'края неровные, «рваные», нечёткие'],
-      ['C', 'Color — цвет', 'цвет неоднородный, несколько оттенков'],
-      ['D', 'Diameter — диаметр', 'больше 6 мм, но меланома бывает и меньше'],
-      ['E', 'Evolution — изменения', 'образование меняет форму, цвет или размер'],
-    ];
-
-    const ZONE_LABELS = { low: 'Низкое сходство', medium: 'Пограничное сходство', high: 'Высокое сходство' };
-    const ZONE_COLORS = { low: 'green', medium: 'yellow', high: 'red' };
-
-    let model = null;
-    const statusEl = document.getElementById('model-status');
-    const galleryEl = document.getElementById('gallery');
-
-    function zoneOf(score) {
-      if (score < 40) return ['low', ZONE_LABELS.low, ZONE_COLORS.low];
-      if (score < 70) return ['medium', ZONE_LABELS.medium, ZONE_COLORS.medium];
-      return ['high', ZONE_LABELS.high, ZONE_COLORS.high];
-    }
-
-    function riskScore(p) {
-      let n = 0;
-      for (let i = 0; i < REF_PROBS.length; i++) {
-        if (REF_PROBS[i] <= p) n++;
-      }
-      return (n / REF_PROBS.length) * 100;
-    }
-
-    function renderGallery() {
-      galleryEl.innerHTML = '';
-      EXAMPLES.forEach((ex) => {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'example-card';
-        card.disabled = !model;
-        const img = document.createElement('img');
-        img.className = 'example-thumb';
-        img.src = 'examples/' + ex.image_id + '.jpg';
-        img.alt = ex.name_ru;
-        const name = document.createElement('span');
-        name.className = 'example-name';
-        name.textContent = ex.name_ru;
-        const dx = document.createElement('span');
-        dx.className = 'example-dx';
-        dx.textContent = 'код: ' + ex.dx;
-        const group = document.createElement('span');
-        group.className = 'example-group group-' + ex.group;
-        group.textContent = GROUP_LABELS[ex.group];
-        card.appendChild(img);
-        card.appendChild(name);
-        card.appendChild(dx);
-        card.appendChild(group);
-        card.addEventListener('click', () => predict(ex));
-        galleryEl.appendChild(card);
-      });
-    }
-
-    function renderABCDE() {
-      const list = document.getElementById('abcde-list');
-      list.innerHTML = '';
-      ABCDE.forEach(([L, T, D]) => {
-        const li = document.createElement('li');
-        li.className = 'abcde-card';
-        li.innerHTML = '<span class="letter">' + L + '</span><strong>' + T + '</strong><span class="desc">' + D + '.</span>';
-        list.appendChild(li);
-      });
-    }
-
-    async function loadModel() {
-      statusEl.className = 'model-status loading';
-      statusEl.innerHTML = '<span class="spinner"></span> Загрузка модели… (подождите несколько секунд)';
-      try {
-        model = await tf.loadGraphModel(MODEL_PATH);
-        statusEl.className = 'model-status ready';
-        statusEl.textContent = '✅ Модель готова (' + MODEL_VERSION + ') — выберите пример ниже';
-      } catch (e) {
-        model = null;
-        statusEl.className = 'model-status error';
-        statusEl.innerHTML = '❌ Не удалось загрузить модель. Проверьте интернет и <button id="retry" class="retry">нажмите, чтобы повторить</button>.';
-        const btn = document.getElementById('retry');
-        if (btn) btn.addEventListener('click', loadModel);
-      }
-      renderGallery();
-    }
-
-    function preprocess(img) {
-      return tf.tidy(() =>
-        tf.browser.fromPixels(img)
-          .resizeBilinear([IMG_SIZE, IMG_SIZE], false, true)
-          .toFloat()
-          // This graph was trained with pixel / 255, then MobileNetV2 preprocessing.
-          .div(255 * 127.5)
-          .sub(1)
-          .expandDims(0)
-      );
-    }
-
-    async function predict(ex) {
-      if (!model) {
-        document.getElementById('result').style.display = 'none';
-        alert('Модель ещё не загружена. Дождитесь сообщения «Модель готова».');
-        return;
-      }
-
-      try {
-        const img = new Image();
-        img.src = 'examples/' + ex.image_id + '.jpg';
-        await img.decode();
-        const prob = await tf.tidy(() => {
-          const input = preprocess(img);
-          const out = model.predict(input);
-          return out.dataSync()[0];
-        });
-
-        const score = Math.round(riskScore(prob) * 10) / 10;
-        const [zone, label, color] = zoneOf(score);
-
-        document.getElementById('thumb').src = img.src;
-        document.getElementById('orig-name').textContent = ex.name_ru;
-        document.getElementById('orig-meta').textContent = 'код ' + ex.dx + ' · ' + GROUP_LABELS[ex.group];
-        document.getElementById('badge').className = 'badge badge-' + color;
-        document.getElementById('badge').textContent = label;
-        document.getElementById('score').textContent = String(score);
-        document.getElementById('score-note').textContent =
-          'С чем сравнивается: вывод модели сопоставлен с ' + REF_PROBS.length +
-          ' эталонными валидационными дерматоскопическими снимками (шкала 0–100).';
-        document.getElementById('bar-fill').className = 'bar-fill bar-' + color;
-        document.getElementById('bar-fill').style.width = Math.min(score, 100) + '%';
-
-        renderABCDE();
-        document.getElementById('result').style.display = 'block';
-      } catch (e) {
-        alert('Не удалось обработать пример: ' + e);
-      }
-    }
-
-    document.getElementById('again').addEventListener('click', () => {
-      document.getElementById('result').style.display = 'none';
-    });
-
-    renderGallery();
-    loadModel();
-  </script>
+  <footer class="site-footer shell" id="top">
+    <div class="footer-main">
+      <p class="footer-disclaimer">ИИ может ошибаться. Это не диагноз. Если вы что-то заподозрили — лучше сходить к врачу.</p>
+      <p>Снимки обрабатываются локально в браузере и не сохраняются. Проект учебный и не является медицинским изделием.</p>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/olegclaudecode2000-cloud/dermascreen" target="_blank" rel="noopener">Исходный код<span class="external" aria-hidden="true">↗</span></a>
+      <span>Данные: HAM10000 (CC BY-NC 4.0), PAD-UFES-20 (CC BY 4.0)</span>
+    </div>
+  </footer>
 </body>
 </html>

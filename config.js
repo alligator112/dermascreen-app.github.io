@@ -26,6 +26,7 @@ window.DERMASCREEN = {
       },
       classes: ['MEL', 'BCC', 'SCC', 'ACK', 'NEV', 'SEK'],
       checkpoint: 'multiclass_fold_0_fine_epoch-5.keras',
+      sha256: '76f035acad325225a8fc9b6f09272dc038f69f22384d8636ddd19154ab324ca5',
       trainedOn: 'PAD-UFES-20 · фото с телефона · 2 271 снимок',
       stats: 'чувствительность к меланоме ниже, чем у дерматоскопической модели; ' +
              'примерно в 8–10% случаев модель ошибочно отмечает доброкачественное образование'

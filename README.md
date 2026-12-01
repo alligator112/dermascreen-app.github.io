@@ -7,12 +7,14 @@
 
 ## 🌐 Публичный сайт
 
-**https://dermascreen.pages.dev/**
+**Основной сайт:** <https://alligator112.github.io/dermascreen-app.github.io/>
+
+**Запасной адрес:** <https://dermascreen.pages.dev/>
 
 ![Скриншот сайта](docs/media/site-result.jpg)
 
 Сайт работает прямо в браузере. Анализ выполняется на устройстве, фото остаётся
-в браузере. Публичная версия развёрнута на Cloudflare Pages из папки [`web/`](web/).
+в браузере. Публичная версия на GitHub Pages публикуется из ветки `gh-pages`. Запасная версия на Cloudflare Pages развёрнута из папки [`web/`](web/).
 
 > ⚠️ **Важно.** Автоматический анализ может ошибаться. Это не диагноз. Если вы что-то
 > заподозрили — лучше сходить к врачу.
@@ -75,7 +77,7 @@
 ├── download_data.py     # скачивание изображений с Hugging Face
 ├── requirements.txt
 ├── docs/                # полная документация (9 разделов)
-├── web/                 # публичный браузерный сайт (Cloudflare Pages)
+├── web/                 # публичный браузерный сайт (GitHub Pages и Cloudflare Pages)
 │   ├── index.html, app.js, config.js, style.css
 │   ├── models/mel4/     # TF.js-модель MEL 4 (~10 МБ)
 │   ├── models/phone/    # TF.js-модель для обычных фото (~10 МБ)

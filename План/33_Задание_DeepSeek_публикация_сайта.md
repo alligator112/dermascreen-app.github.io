@@ -1,6 +1,6 @@
 # DeepSeek. Историческое задание для выпуска на GitHub Pages
 
-Текущий адрес сайта — <https://dermascreen.pages.dev/>.
+Текущий адрес сайта — <https://alligator112.github.io/dermascreen-app.github.io/>.
 
 **Используй DeepSeek Flash.** Обновление уже проверено локально в двух версиях. Остались две короткие правки формулировок и публикация через существующую ветку GitHub Pages.
 

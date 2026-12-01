@@ -5,7 +5,7 @@
 ## 1. Ссылка и коммит
 
 - **Адрес этого выпуска:** `dermascreen-app.github.io`
-- **Текущий сайт:** <https://dermascreen.pages.dev/>
+- **Текущий сайт:** <https://alligator112.github.io/dermascreen-app.github.io/>
 - **Ветка:** `gh-pages`
 - **Коммит выпуска:** `20ca87d` («Site 2.1: clear wording and simplified result screen»)
 - **Предыдущий выпуск:** `880d98c` / `61677a3`

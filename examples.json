@@ -1,0 +1,59 @@
+{
+  "source": {
+    "name": "HAM10000",
+    "citation": "Tschandl P., Rosendahl C., Kittler H. The HAM10000 dataset, a large collection of multi-source dermatoscopic images of common pigmented skin lesions. Sci. Data 5, 180161 (2018).",
+    "license": "CC BY-NC 4.0 — некоммерческое использование с указанием авторства",
+    "link": "https://arxiv.org/abs/1803.10417"
+  },
+  "examples": [
+    {
+      "image_id": "ISIC_0028361",
+      "lesion_id": "HAM_0001747",
+      "dx": "mel",
+      "name_ru": "Меланома",
+      "group": "high"
+    },
+    {
+      "image_id": "ISIC_0024431",
+      "lesion_id": "HAM_0002134",
+      "dx": "bcc",
+      "name_ru": "Базальноклеточная карцинома",
+      "group": "high"
+    },
+    {
+      "image_id": "ISIC_0029634",
+      "lesion_id": "HAM_0003971",
+      "dx": "akiec",
+      "name_ru": "Актинический кератоз",
+      "group": "high"
+    },
+    {
+      "image_id": "ISIC_0031536",
+      "lesion_id": "HAM_0007339",
+      "dx": "nv",
+      "name_ru": "Меланоцитарный невус",
+      "group": "low"
+    },
+    {
+      "image_id": "ISIC_0031753",
+      "lesion_id": "HAM_0001480",
+      "dx": "bkl",
+      "name_ru": "Доброкачественный кератоз",
+      "group": "low"
+    },
+    {
+      "image_id": "ISIC_0030579",
+      "lesion_id": "HAM_0002546",
+      "dx": "df",
+      "name_ru": "Дерматофиброма",
+      "group": "low"
+    },
+    {
+      "image_id": "ISIC_0028163",
+      "lesion_id": "HAM_0006617",
+      "dx": "vasc",
+      "name_ru": "Сосудистое образование",
+      "group": "low"
+    }
+  ]
+}

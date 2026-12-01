@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ДермаСкрин — оценка риска кожных новообразований</title>
+  <title>ДермаСкрин — учебная демонстрация</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="ref_probs.js"></script>
@@ -12,120 +12,130 @@
   <div class="container">
     <header class="hero">
       <div class="logo">🤖 ДермаСкрин</div>
-      <h1>Первичная оценка риска кожных новообразований</h1>
-      <p class="subtitle">Загрузите фото родинки — получите оценку риска и памятку самопроверки ABCDE.</p>
-      <div class="disclaimer-note">⚠️ Программа <strong>НЕ ставит диагноз</strong> и не заменяет врача-дерматолога.</div>
+      <h1>Учебная демонстрация нейросети</h1>
+      <p class="subtitle">Выберите размеченный снимок — увидите исходный класс и ответ модели как учебное сравнение.</p>
+      <div class="disclaimer-note">⚠️ Это <strong>не диагноз</strong> и не оценка личного риска. Модель проверялась на <strong>дерматоскопических</strong> снимках HAM10000.</div>
     </header>
 
     <main class="card">
-      <h2>📸 Загрузите фото родинки</h2>
+      <h2>🔬 Выберите пример (класс известен заранее)</h2>
 
       <div id="model-status" class="model-status loading">
-        <span class="spinner"></span> Загрузка модели… (около 10 МБ, подождите несколько секунд)
+        <span class="spinner"></span> Загрузка модели… (подождите несколько секунд)
       </div>
 
-      <label class="dropzone disabled" id="dropzone" for="photo">
-        <span class="dz-icon">🖼</span>
-        <span class="dz-text">Нажмите, чтобы выбрать фото</span>
-        <input type="file" id="photo" accept="image/*" disabled>
-      </label>
+      <div class="gallery" id="gallery"></div>
 
-      <ul class="tips">
-        <li>💡 Крупный план, родинка по центру кадра</li>
-        <li>💡 Равномерное освещение, без сильной вспышки</li>
-      </ul>
+      <p class="study-note">
+        В учебном режиме загрузка собственных фотографий отключена. Работа идёт только
+        с заранее размеченными примерами.
+      </p>
 
       <div id="result" style="display:none;">
         <div class="result-top">
-          <img id="thumb" class="thumb" alt="Фото">
-          <div id="badge" class="badge badge-green">…</div>
+          <img id="thumb" class="thumb" alt="Пример">
+          <div class="comparison">
+            <div class="orig-class">
+              <span class="cmp-label">Исходный класс (разметка)</span>
+              <strong id="orig-name"></strong>
+              <span class="example-dx" id="orig-meta"></span>
+            </div>
+          </div>
         </div>
+
         <div class="probabilities">
           <div class="prob-row">
-            <span>Риск-скор (0–100, выше = подозрительнее)</span>
-            <strong id="score">0 %</strong>
+            <span>Ответ модели</span>
+            <span id="badge" class="badge badge-green">…</span>
+          </div>
+          <div class="prob-row">
+            <span>Процентиль сходства (0–100)</span>
+            <strong id="score" class="score-num">0</strong>
           </div>
           <div class="bar">
             <div id="bar-fill" class="bar-fill bar-green" style="width:0%"></div>
           </div>
+          <div class="prob-row muted">
+            <span id="score-note"></span>
+          </div>
         </div>
+
         <div class="recommendation">
-          <h3>Рекомендация</h3>
-          <p id="rec"></p>
+          <h3>Как читать этот результат</h3>
+          <p>
+            Модель оценивает только визуальное сходство с опасными образованиями на
+            дерматоскопических снимках. Это <strong>учебное сравнение</strong>, а не оценка
+            личного риска и не диагноз.
+          </p>
         </div>
+
         <div class="abcde">
           <h3>📋 Памятка самопроверки ABCDE</h3>
-          <ul id="abcde-list"></ul>
+          <ul id="abcde-list" class="abcde-grid"></ul>
+          <p class="abcde-foot">
+            Памятка — по материалам
+            <a href="https://www.aad.org/public/diseases/skin-cancer/abcdes-melanoma" target="_blank" rel="noopener">
+              Американской академии дерматологии (AAD)
+            </a>. При изменении, зуде, кровоточивости или любых сомнениях обратитесь к дерматологу.
+          </p>
         </div>
+
         <div class="disclaimer-box">
-          ⚠️ <strong>Дисклеймер.</strong> Это НЕ диагноз. Программа оценивает только
-          визуальное сходство и не заменяет консультацию врача-дерматолога.
+          ⚠️ <strong>Дисклеймер.</strong> Это не медицинский прибор и не диагноз. Модель
+          проверялась на дерматоскопических снимках HAM10000 и не обучена на бытовых
+          фотографиях со смартфона.
         </div>
+
         <div class="actions">
-          <button class="btn-primary" id="again">🔁 Проверить другое фото</button>
+          <button class="btn-primary" id="again">🔁 Выбрать другой пример</button>
         </div>
       </div>
     </main>
 
-    <footer class="foot">Не является медицинским изделием</footer>
+    <footer class="foot source-note">
+      Источник снимков: HAM10000 (Tschandl P., Rosendahl C., Kittler H., 2018).
+      Лицензия: CC BY-NC 4.0 — некоммерческое использование с указанием авторства.
+    </footer>
   </div>
 
   <script>
     const MODEL_PATH = 'model_tfjs/model.json';
     const IMG_SIZE = 224;
+    const MODEL_VERSION = 'MobileNetV2 v1';
 
-    const ABCDE = [
-      ['A', 'Asymmetry — асимметрия', 'половинки родинки несимметричны'],
-      ['B', 'Border — края', 'края неровные, «рваные», нечёткие'],
-      ['C', 'Color — цвет', 'цвет неоднородный, несколько оттенков'],
-      ['D', 'Diameter — диаметр', 'диаметр больше 6 мм'],
-      ['E', 'Evolution — изменения', 'родинка меняет форму, цвет или размер'],
+    const EXAMPLES = [
+      { image_id: 'ISIC_0028361', dx: 'mel',   name_ru: 'Меланома',                     group: 'high' },
+      { image_id: 'ISIC_0024431', dx: 'bcc',   name_ru: 'Базальноклеточная карцинома',  group: 'high' },
+      { image_id: 'ISIC_0029634', dx: 'akiec', name_ru: 'Актинический кератоз',         group: 'high' },
+      { image_id: 'ISIC_0031536', dx: 'nv',    name_ru: 'Меланоцитарный невус',         group: 'low' },
+      { image_id: 'ISIC_0031753', dx: 'bkl',   name_ru: 'Доброкачественный кератоз',    group: 'low' },
+      { image_id: 'ISIC_0030579', dx: 'df',    name_ru: 'Дерматофиброма',               group: 'low' },
+      { image_id: 'ISIC_0028163', dx: 'vasc',  name_ru: 'Сосудистое образование',       group: 'low' },
     ];
 
-    const REC = {
-      low: 'Выраженных признаков опасного образования не обнаружено. Рекомендуется обычное наблюдение и самопроверка по правилу ABCDE.',
-      medium: 'Пограничный случай. Рекомендуется показать образование дерматологу в ближайшее время.',
-      high: 'Высокая визуальная схожесть с опасным образованием. Настоятельно рекомендуется записаться к дерматологу без промедления.',
-    };
+    const GROUP_LABELS = { high: 'опасная группа', low: 'доброкачественная группа' };
+
+    const ABCDE = [
+      ['A', 'Asymmetry — асимметрия', 'половинки образования несимметричны'],
+      ['B', 'Border — края', 'края неровные, «рваные», нечёткие'],
+      ['C', 'Color — цвет', 'цвет неоднородный, несколько оттенков'],
+      ['D', 'Diameter — диаметр', 'больше 6 мм, но меланома бывает и меньше'],
+      ['E', 'Evolution — изменения', 'образование меняет форму, цвет или размер'],
+    ];
+
+    const ZONE_LABELS = { low: 'Низкое сходство', medium: 'Пограничное сходство', high: 'Высокое сходство' };
+    const ZONE_COLORS = { low: 'green', medium: 'yellow', high: 'red' };
 
     let model = null;
     const statusEl = document.getElementById('model-status');
-    const dropzoneEl = document.getElementById('dropzone');
-    const inputEl = document.getElementById('photo');
+    const galleryEl = document.getElementById('gallery');
 
-    // --- загрузка модели ---
-    async function loadModel() {
-      statusEl.className = 'model-status loading';
-      statusEl.innerHTML = '<span class="spinner"></span> Загрузка модели… (около 10 МБ, подождите несколько секунд)';
-      try {
-        model = await tf.loadGraphModel(MODEL_PATH);
-        statusEl.className = 'model-status ready';
-        statusEl.innerHTML = '✅ Модель готова — нажмите ниже и выберите фото';
-        dropzoneEl.classList.remove('disabled');
-        inputEl.disabled = false;
-      } catch (e) {
-        model = null;
-        statusEl.className = 'model-status error';
-        statusEl.innerHTML = '❌ Не удалось загрузить модель. Проверьте интернет и <button id="retry" class="retry">нажмите, чтобы повторить</button>.';
-        const btn = document.getElementById('retry');
-        if (btn) btn.addEventListener('click', loadModel);
-      }
+    function zoneOf(score) {
+      if (score < 40) return ['low', ZONE_LABELS.low, ZONE_COLORS.low];
+      if (score < 70) return ['medium', ZONE_LABELS.medium, ZONE_COLORS.medium];
+      return ['high', ZONE_LABELS.high, ZONE_COLORS.high];
     }
 
-    // --- предобработка (повторяет Python: /255, затем /127.5 - 1) ---
-    function preprocess(img) {
-      return tf.tidy(() =>
-        tf.browser.fromPixels(img)
-          .resizeBilinear([IMG_SIZE, IMG_SIZE])
-          .toFloat()
-          .div(255)
-          .div(127.5)
-          .sub(1)
-          .expandDims(0)
-      );
-    }
-
-    // --- риск-скор = процентильный ранг вероятности ---
     function riskScore(p) {
       let n = 0;
       for (let i = 0; i < REF_PROBS.length; i++) {
@@ -134,24 +144,86 @@
       return (n / REF_PROBS.length) * 100;
     }
 
-    function zoneOf(score) {
-      if (score < 40) return ['low', 'green', 'Низкий риск'];
-      if (score < 70) return ['medium', 'yellow', 'Средний риск (пограничная зона)'];
-      return ['high', 'red', 'Высокий риск'];
+    function renderGallery() {
+      galleryEl.innerHTML = '';
+      EXAMPLES.forEach((ex) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'example-card';
+        card.disabled = !model;
+        const img = document.createElement('img');
+        img.className = 'example-thumb';
+        img.src = 'examples/' + ex.image_id + '.jpg';
+        img.alt = ex.name_ru;
+        const name = document.createElement('span');
+        name.className = 'example-name';
+        name.textContent = ex.name_ru;
+        const dx = document.createElement('span');
+        dx.className = 'example-dx';
+        dx.textContent = 'код: ' + ex.dx;
+        const group = document.createElement('span');
+        group.className = 'example-group group-' + ex.group;
+        group.textContent = GROUP_LABELS[ex.group];
+        card.appendChild(img);
+        card.appendChild(name);
+        card.appendChild(dx);
+        card.appendChild(group);
+        card.addEventListener('click', () => predict(ex));
+        galleryEl.appendChild(card);
+      });
     }
 
-    // --- обработка выбранного фото ---
-    async function handleFile(file) {
-      if (!model) return; // кнопка и так заблокирована, пока модель не готова
+    function renderABCDE() {
+      const list = document.getElementById('abcde-list');
+      list.innerHTML = '';
+      ABCDE.forEach(([L, T, D]) => {
+        const li = document.createElement('li');
+        li.className = 'abcde-card';
+        li.innerHTML = '<span class="letter">' + L + '</span><strong>' + T + '</strong><span class="desc">' + D + '.</span>';
+        list.appendChild(li);
+      });
+    }
 
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.src = url;
-      await new Promise((res) => (img.onload = res));
+    async function loadModel() {
+      statusEl.className = 'model-status loading';
+      statusEl.innerHTML = '<span class="spinner"></span> Загрузка модели… (подождите несколько секунд)';
+      try {
+        model = await tf.loadGraphModel(MODEL_PATH);
+        statusEl.className = 'model-status ready';
+        statusEl.textContent = '✅ Модель готова (' + MODEL_VERSION + ') — выберите пример ниже';
+      } catch (e) {
+        model = null;
+        statusEl.className = 'model-status error';
+        statusEl.innerHTML = '❌ Не удалось загрузить модель. Проверьте интернет и <button id="retry" class="retry">нажмите, чтобы повторить</button>.';
+        const btn = document.getElementById('retry');
+        if (btn) btn.addEventListener('click', loadModel);
+      }
+      renderGallery();
+    }
 
-      document.getElementById('result').style.display = 'none';
+    function preprocess(img) {
+      return tf.tidy(() =>
+        tf.browser.fromPixels(img)
+          .resizeBilinear([IMG_SIZE, IMG_SIZE], false, true)
+          .toFloat()
+          // This graph was trained with pixel / 255, then MobileNetV2 preprocessing.
+          .div(255 * 127.5)
+          .sub(1)
+          .expandDims(0)
+      );
+    }
+
+    async function predict(ex) {
+      if (!model) {
+        document.getElementById('result').style.display = 'none';
+        alert('Модель ещё не загружена. Дождитесь сообщения «Модель готова».');
+        return;
+      }
 
       try {
+        const img = new Image();
+        img.src = 'examples/' + ex.image_id + '.jpg';
+        await img.decode();
         const prob = await tf.tidy(() => {
           const input = preprocess(img);
           const out = model.predict(input);
@@ -159,39 +231,32 @@
         });
 
         const score = Math.round(riskScore(prob) * 10) / 10;
-        const [zone, color, label] = zoneOf(score);
+        const [zone, label, color] = zoneOf(score);
 
-        document.getElementById('thumb').src = url;
+        document.getElementById('thumb').src = img.src;
+        document.getElementById('orig-name').textContent = ex.name_ru;
+        document.getElementById('orig-meta').textContent = 'код ' + ex.dx + ' · ' + GROUP_LABELS[ex.group];
         document.getElementById('badge').className = 'badge badge-' + color;
         document.getElementById('badge').textContent = label;
-        document.getElementById('score').textContent = score + ' %';
+        document.getElementById('score').textContent = String(score);
+        document.getElementById('score-note').textContent =
+          'С чем сравнивается: вывод модели сопоставлен с ' + REF_PROBS.length +
+          ' эталонными валидационными дерматоскопическими снимками (шкала 0–100).';
         document.getElementById('bar-fill').className = 'bar-fill bar-' + color;
         document.getElementById('bar-fill').style.width = Math.min(score, 100) + '%';
-        document.getElementById('rec').textContent = REC[zone];
 
-        const list = document.getElementById('abcde-list');
-        list.innerHTML = '';
-        ABCDE.forEach(([L, T, D]) => {
-          const li = document.createElement('li');
-          li.innerHTML = '<strong>' + L + '</strong> — ' + T + ': ' + D + '.';
-          list.appendChild(li);
-        });
-
+        renderABCDE();
         document.getElementById('result').style.display = 'block';
       } catch (e) {
-        alert('Не удалось обработать фото: ' + e);
+        alert('Не удалось обработать пример: ' + e);
       }
     }
 
-    inputEl.addEventListener('change', (ev) => {
-      if (ev.target.files.length) handleFile(ev.target.files[0]);
-    });
-
     document.getElementById('again').addEventListener('click', () => {
       document.getElementById('result').style.display = 'none';
-      inputEl.value = '';
     });
 
+    renderGallery();
     loadModel();
   </script>
 </body>

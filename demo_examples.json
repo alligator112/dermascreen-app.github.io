@@ -1,0 +1,54 @@
+{
+  "source": {
+    "name": "HAM10000",
+    "citation": "Tschandl P., Rosendahl C., Kittler H. The HAM10000 dataset. Sci. Data 5, 180161 (2018).",
+    "license": "CC BY-NC 4.0 — некоммерческое использование с указанием авторства"
+  },
+  "threshold": 0.6230511665344238,
+  "examples": [
+    {
+      "key": "tp",
+      "image_id": "ISIC_0029575",
+      "lesion_id": "HAM_0001747",
+      "dx": "mel",
+      "name_ru": "Меланома",
+      "case_ru": "Верный сигнал на меланоме",
+      "group": "high",
+      "expected_fired": true,
+      "expected_score": 0.9992428421974182
+    },
+    {
+      "key": "fn",
+      "image_id": "ISIC_0032569",
+      "lesion_id": "HAM_0002235",
+      "dx": "mel",
+      "name_ru": "Меланома",
+      "case_ru": "Пропуск меланомы",
+      "group": "high",
+      "expected_fired": false,
+      "expected_score": 0.0069122714921832085
+    },
+    {
+      "key": "fp",
+      "image_id": "ISIC_0030579",
+      "lesion_id": "HAM_0002546",
+      "dx": "df",
+      "name_ru": "Дерматофиброма",
+      "case_ru": "Ложный сигнал",
+      "group": "low",
+      "expected_fired": true,
+      "expected_score": 0.9954599738121033
+    },
+    {
+      "key": "tn",
+      "image_id": "ISIC_0031683",
+      "lesion_id": "HAM_0002579",
+      "dx": "nv",
+      "name_ru": "Меланоцитарный невус",
+      "case_ru": "Верное отсутствие сигнала",
+      "group": "low",
+      "expected_fired": false,
+      "expected_score": 5.2408431372441555e-08
+    }
+  ]
+}

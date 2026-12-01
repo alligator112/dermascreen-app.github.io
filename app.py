@@ -1,138 +1,147 @@
-# -*- coding: utf-8 -*-
-"""
-«ДермаСкрин» — веб-прототип помощника по первичной оценке риска
-кожных новообразований. Flask + TensorFlow (модель skin_model.keras).
+"""ДермаСкрин: приём снимков и локальный анализ дерматоскопии."""
 
-ВАЖНО: это учебный прототип, НЕ медицинский прибор. Он не ставит диагноз,
-а лишь оценивает визуальное сходство с опасными образованиями и советует
-обратиться к дерматологу.
-
-«Риск-скор» (0–100) — процентильный ранг вероятности «высокого риска»
-относительно эталонного распределения на валидационной выборке:
-значение 80 означает «фото выглядит подозрительнее, чем 80 % эталонных снимков».
-
-Запуск:  python app.py           (откроется http://127.0.0.1:5000)
-"""
-
-import os
+import base64
+import hashlib
 import io
 import json
-import base64
+import math
+import os
+from pathlib import Path
+from threading import Lock
+
 import numpy as np
 import tensorflow as tf
+from flask import Flask, render_template, request
+from PIL import Image, ImageOps, UnidentifiedImageError
 from tensorflow import keras
-from flask import Flask, request, render_template
-from PIL import Image
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, 'model', 'skin_model.keras')
-CONFIG_PATH = os.path.join(BASE_DIR, 'model', 'config.json')
 
-with open(CONFIG_PATH, encoding='utf-8') as f:
-    CONFIG = json.load(f)
-
-IMG_SIZE = tuple(CONFIG['img_size'])
-REF_PROBS = np.array(CONFIG.get('reference_probs', []), dtype=np.float32)
-
-# Границы зон на шкале «риск-скор» (процентили)
-LOW_MAX = 40.0
-MED_MAX = 70.0
-
-RECOMMENDATIONS = {
-    'low': ('Выраженных признаков опасного образования не обнаружено. '
-            'Рекомендуется обычное наблюдение и самопроверка по правилу ABCDE.'),
-    'medium': ('Пограничный случай. Рекомендуется показать образование '
-               'дерматологу в ближайшее время.'),
-    'high': ('Высокая визуальная схожесть с опасным образованием. '
-             'Настоятельно рекомендуется записаться к дерматологу без промедления.'),
-}
-
-ABCDE = [
-    ('A', 'Asymmetry — асимметрия', 'половинки родинки несимметричны'),
-    ('B', 'Border — края', 'края неровные, «рваные», нечёткие'),
-    ('C', 'Color — цвет', 'цвет неоднородный, несколько оттенков'),
-    ('D', 'Diameter — диаметр', 'диаметр больше 6 мм'),
-    ('E', 'Evolution — изменения', 'родинка меняет форму, цвет или размер'),
-]
-
-print('Загрузка модели...')
-model = keras.models.load_model(MODEL_PATH)
-print('Модель загружена.')
+MODEL_DIR = Path(__file__).resolve().parent / 'model/experiments/mel_reduce_misses/20261127T045257Z'
+MODEL_PATH = MODEL_DIR / 'skin_model_experiment.keras'
+MODEL_SHA256 = 'ba616bdf4b19ca4c90c91b2420abf54909f485e3f8ba637d4d4adc8b82eeafdb'
+IMG_SIZE = (224, 224)
+MAX_PHOTO_BYTES = 12 * 1024 * 1024
+MAX_PIXELS = 24_000_000
+FORMATS = {'JPEG', 'PNG', 'WEBP'}
+STYLES = {'light', 'ink'}
+CAPTURE_TYPES = {'photo': 'Обычное фото', 'dermoscopy': 'Дерматоскопия'}
 
 app = Flask(__name__)
-app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # максимум 16 МБ
+app.config['MAX_CONTENT_LENGTH'] = MAX_PHOTO_BYTES + 64 * 1024
+_model_bundle = None
+_model_lock = Lock()
 
 
-def preprocess_for_model(image_bytes):
-    img = Image.open(io.BytesIO(image_bytes)).convert('RGB')
-    img = img.resize(IMG_SIZE)
-    arr = np.asarray(img, dtype=np.float32) / 255.0
-    arr = keras.applications.mobilenet_v2.preprocess_input(arr)
-    return np.expand_dims(arr, axis=0)
+def selected_style():
+    style = request.args.get('style', request.form.get('style', 'light'))
+    return style if style in STYLES else 'light'
 
 
-def make_thumbnail_b64(image_bytes, size=256):
-    img = Image.open(io.BytesIO(image_bytes)).convert('RGB')
-    img.thumbnail((size, size))
-    buf = io.BytesIO()
-    img.save(buf, format='JPEG', quality=85)
-    return 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()
+def show_upload(error=None, status=200, capture='photo'):
+    return render_template('index.html', style=selected_style(), error=error,
+                           capture=capture, capture_types=CAPTURE_TYPES), status
 
 
-def risk_score(prob):
-    """Процентильный ранг вероятности (0–100) относительно эталона."""
-    if REF_PROBS.size == 0:
-        return float(prob) * 100.0
-    return float((REF_PROBS <= prob).mean()) * 100.0
+def get_model():
+    global _model_bundle
+    with _model_lock:
+        if _model_bundle is None:
+            with MODEL_PATH.open('rb') as stream:
+                if hashlib.file_digest(stream, 'sha256').hexdigest() != MODEL_SHA256:
+                    raise ValueError('Model checksum does not match the locked experiment')
+            manifest = json.loads((MODEL_DIR / 'locked_operating_points.json').read_text(encoding='utf-8'))
+            threshold = float(manifest['val']['experiment']['threshold'])
+            if not 0 <= threshold <= 1:
+                raise ValueError('Invalid model threshold')
+            _model_bundle = keras.models.load_model(MODEL_PATH, compile=False), threshold
+        return _model_bundle
 
 
-def classify(score):
-    if score < LOW_MAX:
-        zone = 'low'
-    elif score < MED_MAX:
-        zone = 'medium'
-    else:
-        zone = 'high'
-    label = {'low': 'Низкий риск', 'medium': 'Средний риск (пограничная зона)',
-             'high': 'Высокий риск'}[zone]
-    color = {'low': 'green', 'medium': 'yellow', 'high': 'red'}[zone]
-    return zone, label, color, RECOMMENDATIONS[zone]
+def open_photo(upload):
+    data = upload.stream.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise ValueError('Файл больше 12 МБ. Выберите снимок меньшего размера.')
+    try:
+        with Image.open(io.BytesIO(data), formats=sorted(FORMATS)) as image:
+            if getattr(image, 'is_animated', False):
+                raise ValueError('Загрузите один снимок без анимации.')
+            if image.width * image.height > MAX_PIXELS:
+                raise ValueError('Снимок больше 24 мегапикселей. Уменьшите его разрешение.')
+            if min(image.size) < 224:
+                raise ValueError('Нужен снимок не меньше 224 × 224 пикселей.')
+            oriented = ImageOps.exif_transpose(image)
+            if 'A' in oriented.getbands() or 'transparency' in oriented.info:
+                rgba = oriented.convert('RGBA')
+                rgb = Image.new('RGB', rgba.size, 'white')
+                rgb.paste(rgba, mask=rgba.getchannel('A'))
+            else:
+                rgb = oriented.convert('RGB')
+            jpeg = data if image.format == 'JPEG' and image.mode == 'RGB' and image.getexif().get(274, 1) == 1 else None
+            return rgb, jpeg
+    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise ValueError('Снимок не открылся. Выберите исправный файл JPG, PNG или WebP.') from exc
 
 
-@app.route('/')
+def preview_url(photo):
+    preview = photo.copy()
+    preview.thumbnail((960, 960))
+    with io.BytesIO() as data:
+        preview.save(data, format='JPEG', quality=86)
+        return 'data:image/jpeg;base64,' + base64.b64encode(data.getvalue()).decode('ascii')
+
+
+def score_photo(photo, jpeg):
+    model, threshold = get_model()
+    rgb = tf.image.decode_jpeg(jpeg, channels=3) if jpeg else np.asarray(photo)
+    frame = tf.image.resize(rgb, IMG_SIZE, method='bilinear')
+    score = float(model(tf.expand_dims(frame, axis=0), training=False)[0, 0])
+    if not math.isfinite(score) or not 0 <= score <= 1:
+        raise ValueError('Invalid model score')
+    return score, threshold
+
+
+@app.after_request
+def prevent_result_caching(response):
+    if request.endpoint == 'predict':
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.get('/')
 def index():
-    return render_template('index.html')
+    return show_upload()
 
 
-@app.route('/predict', methods=['POST'])
+@app.errorhandler(413)
+def photo_too_large(error):
+    return render_template('index.html', style='light', capture='photo', capture_types=CAPTURE_TYPES,
+                           error='Файл больше 12 МБ. Выберите снимок меньшего размера.'), 413
+
+
+@app.post('/predict')
 def predict():
-    f = request.files.get('photo')
-    if f is None or f.filename == '':
-        return render_template('index.html', error='Пожалуйста, выберите фото.')
+    capture = request.form.get('capture', 'photo')
+    if capture not in CAPTURE_TYPES:
+        return show_upload('Укажите тип снимка.', 400)
+    upload = request.files.get('photo')
+    if not upload or not upload.filename:
+        return show_upload('Сначала добавьте снимок.', 400, capture)
 
     try:
-        image_bytes = f.read()
-        x = preprocess_for_model(image_bytes)
-        prob = float(model.predict(x, verbose=0)[0][0])
-    except Exception as e:  # noqa: BLE001
-        return render_template('index.html', error=f'Не удалось обработать файл: {e}')
+        photo, jpeg = open_photo(upload)
+    except ValueError as exc:
+        return show_upload(str(exc), 400, capture)
+    score = threshold = None
+    if capture == 'dermoscopy':
+        try:
+            score, threshold = score_photo(photo, jpeg)
+        except (OSError, ValueError, RuntimeError, tf.errors.OpError):
+            app.logger.exception('Model inference failed')
+            return show_upload('Анализ сейчас недоступен. Попробуйте ещё раз позже.', 503, capture)
 
-    score = round(risk_score(prob), 1)
-    zone, label, color, recommendation = classify(score)
-    thumb = make_thumbnail_b64(image_bytes)
-
-    return render_template(
-        'result.html',
-        thumb=thumb,
-        score=score,
-        label=label,
-        color=color,
-        recommendation=recommendation,
-        abcde=ABCDE,
-    )
+    return render_template('result.html', style=selected_style(), capture=CAPTURE_TYPES[capture],
+                           photo=preview_url(photo), dimensions=photo.size, score=score, threshold=threshold)
 
 
 if __name__ == '__main__':
-    # host 0.0.0.0 — локально и в контейнере; порт из окружения
-    # (Hugging Face Spaces ставит PORT=7860), по умолчанию 5000.
-    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)), debug=False)
+    app.run(host='127.0.0.1', port=int(os.environ.get('PORT', 5000)), debug=False)

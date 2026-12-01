@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru" data-style="{{ style }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}ДермаСкрин{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='upload.js') }}"></script>
+</head>
+<body>
+  <header class="site-header shell">
+    <a class="wordmark" href="{{ url_for('index', style=style) }}" data-home><span class="brand-mark" aria-hidden="true"></span>ДермаСкрин</a>
+    <nav class="styles" aria-label="Оформление">
+      <a href="{{ url_for('index', style='light') }}" data-theme="light" {% if style == 'light' %}aria-current="true"{% endif %}>Светлый</a>
+      <a href="{{ url_for('index', style='ink') }}" data-theme="ink" {% if style == 'ink' %}aria-current="true"{% endif %}>Графит</a>
+    </nav>
+  </header>
+  {% block content %}{% endblock %}
+  <footer class="site-footer shell">
+    <p>Снимки обрабатываются локально и не сохраняются приложением.</p>
+    <a href="https://www.aad.org/public/diseases/skin-cancer/types/common/melanoma/diagnose-treat" target="_blank" rel="noopener">Как проверяют родинки<span class="external" aria-hidden="true">↗</span></a>
+  </footer>
+</body>
+</html>

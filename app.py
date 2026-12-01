@@ -1,4 +1,4 @@
-"""ДермаСкрин: приём снимков и локальный анализ дерматоскопии и обычных фото."""
+"""ДермаСкрин: приём снимков и автоматический анализ дерматоскопии и обычных фото."""
 
 import base64
 import hashlib
@@ -18,16 +18,16 @@ from tensorflow import keras
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# Дерматоскопическая модель (MEL 4): бинарный классификатор «высокий риск».
-# Обучена на HAM10000 (grouped v2), порог выбран на валидации и зафиксирован.
-MODEL_DIR = BASE_DIR / 'model/experiments/mel_reduce_misses/20261127T045257Z'
-MODEL_PATH = MODEL_DIR / 'skin_model_experiment.keras'
-MODEL_SHA256 = 'ba616bdf4b19ca4c90c91b2420abf54909f485e3f8ba637d4d4adc8b82eeafdb'
+# Дерматоскопический анализатор: бинарный сигнал «высокий риск» (mel + bcc + akiec).
+# Обучен на HAM10000 (grouped v2), порог выбран на валидации и зафиксирован.
+ANALYZER_DIR = BASE_DIR / 'model/experiments/mel_reduce_misses/20261127T045257Z'
+ANALYZER_PATH = ANALYZER_DIR / 'skin_model_experiment.keras'
+ANALYZER_SHA256 = 'ba616bdf4b19ca4c90c91b2420abf54909f485e3f8ba637d4d4adc8b82eeafdb'
 
-# Модель для обычных фото: 6 классов (MEL, BCC, SCC, ACK, NEV, SEK), PAD-UFES-20, фолд 0.
-PHONE_MODEL_PATH = (BASE_DIR / 'model/experiments/phone_carcinoma_v1/weights/'
-                    'multiclass_fold_0_fine_epoch-5.keras')
-PHONE_MODEL_SHA256 = '76f035acad325225a8fc9b6f09272dc038f69f22384d8636ddd19154ab324ca5'
+# Анализатор обычных фото: 6 классов (MEL, BCC, SCC, ACK, NEV, SEK), PAD-UFES-20, фолд 0.
+PHONE_PATH = (BASE_DIR / 'model/experiments/phone_carcinoma_v1/weights/'
+              'multiclass_fold_0_fine_epoch-5.keras')
+PHONE_SHA256 = '76f035acad325225a8fc9b6f09272dc038f69f22384d8636ddd19154ab324ca5'
 PHONE_THRESHOLDS = {
     # Рабочая точка выбрана на внутренней валидации фолда с долей ложных
     # сигналов около 10% (в пользу чувствительности).
@@ -41,6 +41,7 @@ MAX_PIXELS = 24_000_000
 FORMATS = {'JPEG', 'PNG', 'WEBP'}
 STYLES = {'light', 'ink'}
 CAPTURE_TYPES = {'photo': 'Обычное фото', 'dermoscopy': 'Дерматоскопия'}
+HEIC_SUFFIXES = ('.heic', '.heif')
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = MAX_PHOTO_BYTES + 64 * 1024
@@ -63,39 +64,43 @@ def file_sha256(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def get_model(kind):
-    """Ленивая загрузка модели с проверкой контрольной суммы.
+def get_analyzer(kind):
+    """Ленивая загрузка анализатора с проверкой контрольной суммы.
 
-    kind: 'dermoscopy' — MEL 4, 'photo' — модель для обычных фото.
-    Возвращает (model, config), где config — порог или словарь порогов.
+    kind: 'dermoscopy' — анализатор дерматоскопии, 'photo' — анализатор обычных фото.
+    Возвращает (analyzer, config), где config — порог или словарь порогов.
     """
     with _bundle_lock:
         if kind in _bundles:
             return _bundles[kind]
 
         if kind == 'dermoscopy':
-            if file_sha256(MODEL_PATH) != MODEL_SHA256:
-                raise ValueError('Model checksum does not match the locked experiment')
-            manifest = json.loads((MODEL_DIR / 'locked_operating_points.json').read_text(encoding='utf-8'))
+            if file_sha256(ANALYZER_PATH) != ANALYZER_SHA256:
+                raise ValueError('Checksum does not match the locked experiment')
+            manifest = json.loads((ANALYZER_DIR / 'locked_operating_points.json').read_text(encoding='utf-8'))
             threshold = float(manifest['val']['experiment']['threshold'])
             if not 0 <= threshold <= 1:
-                raise ValueError('Invalid model threshold')
+                raise ValueError('Invalid threshold')
             config = {'threshold': threshold}
-            path = MODEL_PATH
+            path = ANALYZER_PATH
         elif kind == 'photo':
-            if file_sha256(PHONE_MODEL_PATH) != PHONE_MODEL_SHA256:
-                raise ValueError('Phone model checksum does not match the locked experiment')
+            if file_sha256(PHONE_PATH) != PHONE_SHA256:
+                raise ValueError('Checksum does not match the locked experiment')
             config = dict(PHONE_THRESHOLDS)
-            path = PHONE_MODEL_PATH
+            path = PHONE_PATH
         else:
-            raise ValueError(f'Unknown model kind: {kind}')
+            raise ValueError(f'Unknown analyzer kind: {kind}')
 
-        model = keras.models.load_model(path, compile=False)
-        _bundles[kind] = (model, config)
+        analyzer = keras.models.load_model(path, compile=False)
+        _bundles[kind] = (analyzer, config)
         return _bundles[kind]
 
 
 def open_photo(upload):
+    filename = (upload.filename or '').lower()
+    if filename.endswith(HEIC_SUFFIXES):
+        raise ValueError('Формат HEIC (так снимает iPhone по умолчанию) не поддерживается. '
+                         'Сохраните снимок как JPEG или загрузите PNG или WebP.')
     data = upload.stream.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise ValueError('Файл больше 15 МБ. Выберите снимок меньшего размера.')
@@ -117,7 +122,7 @@ def open_photo(upload):
             jpeg = data if image.format == 'JPEG' and image.mode == 'RGB' and image.getexif().get(274, 1) == 1 else None
             return rgb, jpeg
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
-        raise ValueError('Снимок не открылся. Выберите исправный файл JPG, PNG или WebP.') from exc
+        raise ValueError('Снимок не открылся. Выберите исправный файл JPEG, PNG или WebP.') from exc
 
 
 def preview_url(photo):
@@ -129,20 +134,20 @@ def preview_url(photo):
 
 
 def score_photo(kind, photo, jpeg):
-    model, config = get_model(kind)
+    analyzer, config = get_analyzer(kind)
     rgb = tf.image.decode_jpeg(jpeg, channels=3) if jpeg else np.asarray(photo)
     frame = tf.image.resize(rgb, IMG_SIZE, method='bilinear')
-    output = model(tf.expand_dims(frame, axis=0), training=False)[0].numpy()
+    output = analyzer(tf.expand_dims(frame, axis=0), training=False)[0].numpy()
 
     if kind == 'dermoscopy':
         score = float(output[0])
         if not math.isfinite(score) or not 0 <= score <= 1:
-            raise ValueError('Invalid model score')
+            raise ValueError('Invalid score')
         return {'kind': kind, 'score': score, 'threshold': config['threshold']}
 
     probabilities = [float(value) for value in output]
     if len(probabilities) != 6 or not all(math.isfinite(p) and 0 <= p <= 1 for p in probabilities):
-        raise ValueError('Invalid model scores')
+        raise ValueError('Invalid scores')
     return {
         'kind': kind,
         'melanoma': probabilities[0],
@@ -157,23 +162,15 @@ def percent(value):
     return text.replace('.', ',') + '%'
 
 
-DANGER_STEPS = [
-    'Запишитесь к дерматологу — лучше в ближайшие дни.',
-    'Покажите врачу этот снимок и расскажите, что именно насторожило.',
-    'Не пытайтесь удалять или лечить образование самостоятельно.',
-]
-CALM_STEPS = [
-    'Понаблюдайте за родинкой и сравните с новым фото через 1–3 месяца.',
-    'Если родинка растёт, меняет цвет, зудит или кровоточит — идите к врачу.',
-    'Плановый осмотр у дерматолога не помешает, если остаются сомнения.',
-]
+DANGER_LEAD = ('Запишитесь на очный осмотр и покажите врачу этот снимок. '
+               'Автоматический анализ может ошибаться.')
+CALM_LEAD = ('Если родинка появилась недавно, отличается от других, меняет размер, '
+             'форму или цвет, зудит или кровоточит, запишитесь к дерматологу. '
+             'По результату анализа исключить рак кожи нельзя.')
 
-DERMOSCOPY_MODEL_LINE = ('Модель: skin_model_experiment.keras (MobileNetV2, HAM10000). '
-                         'На отложенном тесте находит 134 из 223 меланом; '
-                         '157 из 1 610 доброкачественных снимков отмечены ошибочно.')
-PHONE_MODEL_LINE = ('Модель: multiclass_fold_0_fine_epoch-5.keras (MobileNetV2, PAD-UFES-20). '
-                    'Обучена на клинических фото с телефона; на домашних снимках '
-                    'ошибается чаще. Пороги зафиксированы на валидации.')
+DERMOSCOPY_FACT = 'Этот режим проверяли на снимках через дерматоскоп.'
+PHONE_FACT = ('Анализ проверяли на клинических снимках со смартфона. '
+              'Точность на домашних снимках ещё не проверена.')
 
 
 def build_verdict(kind, result):
@@ -181,68 +178,31 @@ def build_verdict(kind, result):
         score = result['score']
         threshold = result['threshold']
         danger = score >= threshold
-        if danger:
-            title = 'Есть сходство с опасными образованиями'
-            lead = ('Модель увидела признаки, похожие на меланому, базалиому или '
-                    'актинический кератоз. Это не диагноз, но повод показаться дерматологу.')
-        else:
-            title = 'Выраженного сходства не найдено'
-            lead = ('Модель не увидела выраженного сходства с опасными образованиями. '
-                    'Но часть меланом она пропускает, поэтому при изменениях родинки '
-                    'всё равно обратитесь к врачу.')
-        scores = [{'label': 'Сходство с опасными образованиями',
-                   'value': percent(score),
-                   'width': round(max(2.0, min(100.0, score * 100)), 1)}]
-        metrics = [('Сходство с опасными образованиями', percent(score)),
-                   ('Порог тревоги', percent(threshold))]
-        note = ('Модель оценивает сходство с опасными образованиями по дерматоскопическому снимку. '
-                'Оценка — не вероятность болезни.')
-        model_line = DERMOSCOPY_MODEL_LINE
+        title = 'Покажите родинку дерматологу' if danger else 'Когда стоит показать родинку врачу'
+        metrics = [('Балл анализа', percent(score)),
+                   ('Порог предупреждения', percent(threshold))]
+        fact = DERMOSCOPY_FACT
     else:
         melanoma = result['melanoma']
         other_cancer = result['other_cancer']
         thresholds = result['thresholds']
-        flagged_melanoma = melanoma >= thresholds['melanoma']
-        flagged_cancer = other_cancer >= thresholds['other_cancer']
-        danger = flagged_melanoma or flagged_cancer
-        if flagged_melanoma:
-            title = 'Есть признаки, похожие на меланому'
-            lead = ('Модель считает, что снимок похож на меланому. Это не диагноз, '
-                    'но веская причина показаться дерматологу в ближайшие дни.')
-        elif flagged_cancer:
-            title = 'Есть признаки, похожие на другой рак кожи'
-            lead = ('Модель заметила сходство с базалиомой или плоскоклеточным раком. '
-                    'Покажитесь дерматологу, чтобы проверить образование.')
-        else:
-            title = 'Явных признаков рака кожи не найдено'
-            lead = ('Модель не увидела сходства с опасными образованиями. Это не гарантия: '
-                    'часть меланом модель пропускает, поэтому следите за родинкой.')
-        scores = [
-            {'label': 'Сходство с меланомой',
-             'value': percent(melanoma),
-             'width': round(max(2.0, min(100.0, melanoma * 100)), 1)},
-            {'label': 'Сходство с другими раками кожи',
-             'value': percent(other_cancer),
-             'width': round(max(2.0, min(100.0, other_cancer * 100)), 1)},
+        danger = (melanoma >= thresholds['melanoma']
+                  or other_cancer >= thresholds['other_cancer'])
+        title = 'Покажите этот участок кожи дерматологу' if danger else 'Когда стоит показать родинку врачу'
+        metrics = [
+            ('Балл анализа: меланома', percent(melanoma)),
+            ('Порог предупреждения: меланома', percent(thresholds['melanoma'])),
+            ('Балл анализа: другие раки кожи', percent(other_cancer)),
+            ('Порог предупреждения: другие раки кожи', percent(thresholds['other_cancer'])),
         ]
-        metrics = [('Сходство с меланомой', percent(melanoma)),
-                   ('Порог тревоги для меланомы', percent(thresholds['melanoma'])),
-                   ('Сходство с другими раками кожи', percent(other_cancer)),
-                   ('Порог тревоги для них', percent(thresholds['other_cancer']))]
-        note = ('Оценки модели по снимку с телефона. Это не вероятность болезни: '
-                'на домашних фото модель ошибается чаще, чем на клинических.')
-        model_line = PHONE_MODEL_LINE
+        fact = PHONE_FACT
 
     return {
         'danger': danger,
-        'badge': 'Модель отметила снимок' if danger else 'Модель не отметила снимок',
         'title': title,
-        'lead': lead,
-        'scores': scores,
-        'note': note,
-        'steps': DANGER_STEPS if danger else CALM_STEPS,
+        'lead': DANGER_LEAD if danger else CALM_LEAD,
         'metrics': metrics,
-        'model_line': model_line,
+        'fact': fact,
     }
 
 
@@ -281,7 +241,7 @@ def predict():
     try:
         result = score_photo(capture, photo, jpeg)
     except (OSError, ValueError, RuntimeError, tf.errors.OpError):
-        app.logger.exception('Model inference failed')
+        app.logger.exception('Analysis failed')
         return show_upload('Анализ сейчас недоступен. Попробуйте ещё раз позже.', 503, capture)
 
     verdict = build_verdict(capture, result)

@@ -253,6 +253,7 @@ h1 { max-width: 12ch; font-weight: 710; font-size: clamp(38px, 6.25vw, 84px); le
 .capture-options input:checked + .capture-card-body { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
 .capture-options input:checked + .capture-card-body strong { color: var(--accent); }
 
+.capture-hint { margin-top: 10px; color: var(--muted); font-size: 12.5px; }
 .model-status { min-height: 18px; margin-top: 10px; color: var(--muted); font-size: 12.5px; }
 .model-status.is-busy { color: var(--accent); }
 .model-status.is-ready { color: var(--calm); }

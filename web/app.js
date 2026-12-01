@@ -1,5 +1,5 @@
-/* ДермаСкрин — браузерный анализ снимка.
-   Модели загружаются с этого же сайта и работают локально (TensorFlow.js).
+/* ДермаСкрин — анализ снимка в браузере.
+   Данные для анализа загружаются с этого же сайта и работают локально.
    Снимок не покидает устройство. */
 (() => {
   'use strict';
@@ -30,22 +30,10 @@
     submit: $('submit-button'),
     status: $('model-status'),
     result: $('result'),
-    badge: $('result-badge'),
     title: $('result-title'),
     lead: $('result-lead'),
-    scoreBlock: $('score-block'),
-    scoreRowMain: $('score-row-main'),
-    scoreMainLabel: $('score-main-label'),
-    scoreMainValue: $('score-main-value'),
-    scoreMainBar: $('score-main-bar'),
-    scoreRowSecond: $('score-row-second'),
-    scoreSecondValue: $('score-second-value'),
-    scoreSecondBar: $('score-second-bar'),
-    scoreNote: $('score-note'),
-    verdict: $('verdict'),
-    nextSteps: $('next-steps'),
     detailsMetrics: $('details-metrics'),
-    detailsModel: $('details-model'),
+    detailsFact: $('details-fact'),
     resultPhoto: $('result-photo'),
     resultCapture: $('result-capture'),
     resultDimensions: $('result-dimensions'),
@@ -53,7 +41,7 @@
     back: $('result-back')
   };
 
-  /* ---------- Тема оформления ---------- */
+  /* ---------- Оформление ---------- */
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-style', theme === 'ink' ? 'ink' : 'light');
     document.querySelectorAll('[data-theme]').forEach((button) => {
@@ -93,14 +81,21 @@
     return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} МБ` : `${Math.round(bytes / 1024)} КБ`;
   }
 
+  function isHeic(file) {
+    return /\.(heic|heif)$/i.test(file.name || '') || /heic|heif/i.test(file.type || '');
+  }
+
   function validateFile(file) {
     if (!file) return 'Сначала выберите снимок.';
+    if (isHeic(file)) {
+      return 'Формат HEIC (так снимает iPhone по умолчанию) не поддерживается. Сохраните снимок как JPEG или загрузите PNG или WebP.';
+    }
     const typeOk = CFG.formats.includes(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name || '');
-    if (!typeOk) return 'Поддерживаются JPG, PNG и WebP. Выберите другой файл.';
+    if (!typeOk) return 'Поддерживаются JPEG, PNG и WebP. Выберите файл в одном из этих форматов.';
     if (file.size > CFG.maxFileBytes) {
       return `Файл весит ${humanSize(file.size)} — это больше 15 МБ. Уменьшите снимок и попробуйте снова.`;
     }
-    if (file.size < 1024) return 'Файл слишком маленький — похоже, он повреждён.';
+    if (file.size < 1024) return 'Файл слишком маленький — похоже, он повреждён. Выберите другой снимок.';
     return '';
   }
 
@@ -124,45 +119,41 @@
 
   function clearResult() {
     el.result.hidden = true;
-    el.verdict.hidden = true;
     el.result.classList.remove('is-danger', 'is-calm');
   }
 
-  /* ---------- Загрузка модели ---------- */
+  /* ---------- Загрузка данных для анализа ---------- */
   function loadModel(type) {
     if (state.models[type]) return Promise.resolve(state.models[type]);
     if (state.loading[type]) return state.loading[type];
 
-    const modelCfg = CFG.models[type];
-    const label = type === 'dermoscopy' ? 'дерматоскопии' : 'обычных фото';
-    setStatus(`Загружаю модель для ${label}… Один раз, около 10 МБ.`, 'busy');
+    setStatus('Загружаем данные для анализа… Это займёт несколько секунд.', 'busy');
 
     state.loading[type] = (async () => {
       if (typeof window.tf === 'undefined') {
         throw new Error('TFJS_UNAVAILABLE');
       }
       await window.tf.ready();
-      const model = await window.tf.loadLayersModel(`${modelCfg.url}?v=${CFG.version}`);
+      const model = await window.tf.loadLayersModel(`${CFG.models[type].url}?v=${CFG.version}`);
       state.models[type] = model;
-      setStatus('Модель загружена. Можно проверять снимок.', 'ready');
+      setStatus('Данные для анализа загружены. Можно проверить снимок.', 'ready');
       return model;
     })();
 
     state.loading[type].catch(() => {
       state.loading[type] = null;
-      setStatus('Не удалось загрузить модель. Проверьте интернет и попробуйте ещё раз.');
+      setStatus('Не удалось загрузить данные для анализа. Проверьте интернет и попробуйте ещё раз.');
     });
 
     return state.loading[type];
   }
 
-  /* ---------- Предобработка ---------- */
+  /* ---------- Подготовка снимка ---------- */
   async function decodeImage(file) {
     if (window.createImageBitmap) {
       try {
-        const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-        return bitmap;
-      } catch (e) { /* fallback ниже */ }
+        return await createImageBitmap(file, { imageOrientation: 'from-image' });
+      } catch (e) { /* запасной вариант ниже */ }
     }
     return await new Promise((resolve, reject) => {
       const image = new Image();
@@ -173,11 +164,8 @@
   }
 
   function toTensor(image) {
-    // Масштабируем так же, как при обучении: bilinear-resize к 224×224
-    // с полупиксельными центрами (как tf.image.resize). Своя реализация нужна,
-    // потому что tf.image.resizeBilinear в TF.js использует другую сетку отсчёта.
-    // Очень большие снимки предварительно уменьшаем на canvas, чтобы не держать
-    // в памяти десятки мегапикселей; для снимков до ~2,5 Мп шаг пропускается.
+    // Масштабируем так же, как при обучении: bilinear с полупиксельными центрами.
+    // Своя реализация нужна, потому что resizeBilinear в TF.js использует другую сетку.
     const maxPixels = 2_500_000;
     const width = image.width || image.naturalWidth || INPUT_SIZE;
     const height = image.height || image.naturalHeight || INPUT_SIZE;
@@ -228,107 +216,53 @@
     return window.tf.tensor4d(output, [1, INPUT_SIZE, INPUT_SIZE, 3]).div(127.5).sub(1);
   }
 
-  /* ---------- Анализ ---------- */
+  /* ---------- Результат ---------- */
   function percent(value) {
-    const p = value * 100;
-    return `${p < 10 ? p.toFixed(1) : Math.round(p)}%`;
+    const share = value * 100;
+    return `${share < 10 ? share.toFixed(1).replace('.', ',') : Math.round(share)}%`;
   }
 
-  function setBar(bar, value) {
-    bar.style.width = `${Math.max(2, Math.min(100, value * 100))}%`;
-  }
+  const DANGER_LEAD = 'Запишитесь на очный осмотр и покажите врачу этот снимок. Автоматический анализ может ошибаться.';
+  const CALM_LEAD = 'Если родинка появилась недавно, отличается от других, меняет размер, форму или цвет, зудит или кровоточит, запишитесь к дерматологу. По результату анализа исключить рак кожи нельзя.';
 
-  const TEXTS = {
-    danger: {
-      badge: 'Модель отметила снимок',
-      steps: [
-        'Запишитесь к дерматологу — лучше в ближайшие дни.',
-        'Покажите врачу этот снимок и расскажите, что именно насторожило.',
-        'Не пытайтесь удалять или лечить образование самостоятельно.'
-      ]
-    },
-    calm: {
-      badge: 'Модель не отметила снимок',
-      steps: [
-        'Понаблюдайте за родинкой и сравните с новым фото через 1–3 месяца.',
-        'Если родинка растёт, меняет цвет, зудит или кровоточит — идите к врачу.',
-        'Плановый осмотр у дерматолога не помешает, если остаются сомнения.'
-      ]
+  function detailsRows(type, values) {
+    const cfg = CFG.models[type];
+    if (type === 'dermoscopy') {
+      return [
+        ['Балл анализа', percent(values[0])],
+        ['Порог предупреждения', percent(cfg.threshold)]
+      ];
     }
-  };
+    const melanoma = values[0];
+    const otherCancer = values[1] + values[2];
+    return [
+      ['Балл анализа: меланома', percent(melanoma)],
+      ['Порог предупреждения: меланома', percent(cfg.thresholds.melanoma)],
+      ['Балл анализа: другие раки кожи', percent(otherCancer)],
+      ['Порог предупреждения: другие раки кожи', percent(cfg.thresholds.otherCancer)]
+    ];
+  }
 
   function renderResult(type, values, image) {
-    const modelCfg = CFG.models[type];
-    let danger = false;
-    let title = '';
-    let lead = '';
-    let metrics = [];
-
+    const cfg = CFG.models[type];
+    let danger;
+    let title;
     if (type === 'dermoscopy') {
-      const score = values[0];
-      const flagged = score >= modelCfg.threshold;
-      danger = flagged;
-      el.scoreMainLabel.textContent = 'Сходство с опасными образованиями';
-      el.scoreMainValue.textContent = percent(score);
-      setBar(el.scoreMainBar, score);
-      el.scoreRowSecond.hidden = true;
-      title = flagged ? 'Есть сходство с опасными образованиями' : 'Выраженного сходства не найдено';
-      lead = flagged
-        ? 'Модель увидела признаки, похожие на меланому, базалиому или актинический кератоз. Это не диагноз, но повод показаться дерматологу.'
-        : 'Модель не увидела выраженного сходства с опасными образованиями. Но часть меланом она пропускает, поэтому при изменениях родинки всё равно обратитесь к врачу.';
-      el.scoreNote.textContent = 'Модель оценивает сходство с опасными образованиями по дерматоскопическому снимку. Оценка — не вероятность болезни.';
-      metrics = [
-        ['Сходство с опасными образованиями', percent(score)],
-        ['Порог тревоги', percent(modelCfg.threshold)]
-      ];
+      danger = values[0] >= cfg.threshold;
+      title = danger ? 'Покажите родинку дерматологу' : 'Когда стоит показать родинку врачу';
     } else {
       const melanoma = values[0];
       const otherCancer = values[1] + values[2];
-      const flaggedMelanoma = melanoma >= modelCfg.thresholds.melanoma;
-      const flaggedCancer = otherCancer >= modelCfg.thresholds.otherCancer;
-      danger = flaggedMelanoma || flaggedCancer;
-
-      el.scoreMainLabel.textContent = 'Сходство с меланомой';
-      el.scoreMainValue.textContent = percent(melanoma);
-      setBar(el.scoreMainBar, melanoma);
-      el.scoreRowSecond.hidden = false;
-      el.scoreSecondValue.textContent = percent(otherCancer);
-      setBar(el.scoreSecondBar, otherCancer);
-
-      if (flaggedMelanoma) {
-        title = 'Есть признаки, похожие на меланому';
-        lead = 'Модель считает, что снимок похож на меланому. Это не диагноз, но веская причина показаться дерматологу в ближайшие дни.';
-      } else if (flaggedCancer) {
-        title = 'Есть признаки, похожие на другой рак кожи';
-        lead = 'Модель заметила сходство с базалиомой или плоскоклеточным раком. Покажитесь дерматологу, чтобы проверить образование.';
-      } else {
-        title = 'Явных признаков рака кожи не найдено';
-        lead = 'Модель не увидела сходства с опасными образованиями. Это не гарантия: часть меланом модель пропускает, поэтому следите за родинкой.';
-      }
-      el.scoreNote.textContent = 'Оценки модели по снимку с телефона. Это не вероятность болезни: на домашних фото модель ошибается чаще, чем на клинических.';
-      metrics = [
-        ['Сходство с меланомой', percent(melanoma)],
-        ['Порог тревоги для меланомы', percent(modelCfg.thresholds.melanoma)],
-        ['Сходство с другими раками кожи', percent(otherCancer)],
-        ['Порог тревоги для них', percent(modelCfg.thresholds.otherCancer)]
-      ];
+      danger = melanoma >= cfg.thresholds.melanoma || otherCancer >= cfg.thresholds.otherCancer;
+      title = danger ? 'Покажите этот участок кожи дерматологу' : 'Когда стоит показать родинку врачу';
     }
 
-    const tone = danger ? TEXTS.danger : TEXTS.calm;
-    el.badge.textContent = tone.badge;
     el.title.textContent = title;
-    el.lead.textContent = lead;
-
+    el.lead.textContent = danger ? DANGER_LEAD : CALM_LEAD;
     el.result.classList.toggle('is-danger', danger);
     el.result.classList.toggle('is-calm', !danger);
-    el.nextSteps.replaceChildren(...tone.steps.map((text) => {
-      const item = document.createElement('li');
-      item.textContent = text;
-      return item;
-    }));
-    el.verdict.hidden = false;
 
-    el.detailsMetrics.replaceChildren(...metrics.map(([term, value]) => {
+    el.detailsMetrics.replaceChildren(...detailsRows(type, values).map(([term, value]) => {
       const wrap = document.createElement('div');
       const dt = document.createElement('dt');
       dt.textContent = term;
@@ -337,7 +271,7 @@
       wrap.append(dt, dd);
       return wrap;
     }));
-    el.detailsModel.textContent = `Модель: ${modelCfg.checkpoint}. Обучена на ${modelCfg.trainedOn}. ${modelCfg.stats}.`;
+    el.detailsFact.textContent = cfg.fact;
 
     el.resultPhoto.src = state.objectUrl;
     el.resultCapture.textContent = type === 'dermoscopy' ? 'Дерматоскопия' : 'Обычное фото';
@@ -365,7 +299,7 @@
 
     try {
       const model = await loadModel(state.type);
-      setStatus('Анализирую снимок…', 'busy');
+      setStatus('Анализируем снимок…', 'busy');
 
       const image = await decodeImage(state.file);
       const tensor = toTensor(image);
@@ -378,13 +312,13 @@
         tensor.dispose();
         if (prediction) prediction.dispose();
       }
-      setStatus('Готово. Можно проверить другой снимок.', 'ready');
+      setStatus('Анализ готов. Можно проверить другой снимок.', 'ready');
       el.submit.textContent = 'Проверить снимок';
     } catch (error) {
       console.error(error);
       const message = error && error.message === 'TFJS_UNAVAILABLE'
-        ? 'Не удалось загрузить библиотеку анализа. Проверьте интернет и обновите страницу.'
-        : 'Не получилось обработать снимок. Попробуйте другой файл или обновите страницу.';
+        ? 'Не удалось загрузить данные для анализа. Проверьте интернет и обновите страницу.'
+        : 'Не удалось запустить анализ. Попробуйте ещё раз или выберите другой снимок.';
       showError(message);
       setStatus('');
       el.submit.textContent = 'Проверить снимок';
@@ -442,7 +376,7 @@
         const radio = document.querySelector(`input[name="capture"][value="${type}"]`);
         if (radio) { radio.checked = true; state.type = type; }
         try {
-          setStatus('Загружаю пример…', 'busy');
+          setStatus('Загружаем пример снимка…', 'busy');
           const response = await fetch(url);
           if (!response.ok) throw new Error('EXAMPLE_FAILED');
           const blob = await response.blob();
@@ -453,7 +387,7 @@
           }
         } catch (error) {
           console.error(error);
-          showError('Не удалось загрузить пример. Попробуйте выбрать свой снимок.');
+          showError('Не удалось загрузить пример. Выберите свой снимок.');
           setStatus('');
         }
       });

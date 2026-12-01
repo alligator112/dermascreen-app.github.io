@@ -48,18 +48,22 @@ else:
 img = Image.open(io.BytesIO(png_bytes))
 print('Тестовый снимок:', test_name, img.size)
 
-# 1. Обычное фото (PNG/JPEG с телефона) -> 200 и оценка телефонной моделью
+# 1. Обычное фото (PNG/JPEG с телефона) -> 200 и анализ телефонным вариантом
 r = post_photo(test_name, png_bytes, capture='photo')
 check('обычное фото -> 200', r.status_code == 200)
 text = r.get_data(as_text=True)
-check('обычное фото оценивается (сходство с меланомой)', 'Сходство с меланомой' in text)
-check('есть рекомендация и дисклеймер', 'Что можно сделать' in text and 'ИИ может ошибаться' in text)
+check('обычное фото анализируется (детали анализа)', 'Детали анализа' in text and 'Балл анализа' in text)
+check('есть заголовок-подсказка и дисклеймер',
+      ('Покажите этот участок кожи дерматологу' in text or 'Когда стоит показать родинку врачу' in text)
+      and 'Автоматический анализ может ошибаться' in text)
+check('нет слова «модель» в интерфейсе', 'модел' not in text.lower())
 
-# 2. Дерматоскопия (тот же снимок) -> 200, оценивается дерматоскопической моделью
+# 2. Дерматоскопия (тот же снимок) -> 200, оценивается дерматоскопическим вариантом
 r = post_photo(test_name, png_bytes, capture='dermoscopy')
 check('дерматоскопия -> 200', r.status_code == 200)
 text = r.get_data(as_text=True)
-check('дерматоскопия оценивается своей моделью', 'Сходство с опасными образованиями' in text)
+check('дерматоскопия анализируется', 'Детали анализа' in text and 'Порог предупреждения' in text)
+check('нет слова «модель» в интерфейсе (дерматоскопия)', 'модел' not in text.lower())
 
 # 3. Битый файл (текст) -> 400
 r = post_photo('bad.png', b'not an image', capture='photo')
@@ -78,9 +82,9 @@ img.convert('RGB').save(buf, format='JPEG')
 r = post_photo('photo.jpg', buf.getvalue(), capture='photo')
 check('JPEG -> 200', r.status_code == 200)
 
-# 6. HEIC (iPhone) — формат не в списке, должен дать понятную ошибку
+# 6. HEIC (iPhone) — формат не в списке, должен дать понятную подсказку
 r = post_photo('photo.heic', b'\x00\x00\x00\x18ftypheic', capture='photo', content_type='image/heic')
-check('HEIC (iPhone) отклоняется с понятной ошибкой', r.status_code == 400)
+check('HEIC (iPhone) отклоняется с понятной ошибкой', r.status_code == 400 and 'HEIC' in r.get_data(as_text=True))
 
 print()
 print('ИТОГ:', 'ALL PASS' if ok else 'ЕСТЬ ОШИБКИ')

@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ДермаСкрин — проверка родинки по фото</title>
-  <meta name="description" content="Учебный проект: нейросеть оценивает, похож ли снимок родинки на опасное образование, и подсказывает, стоит ли обратиться к врачу. Это не диагноз.">
+  <meta name="description" content="Учебный проект: автоматический анализ оценивает, похож ли снимок родинки на опасное образование, и подсказывает, стоит ли обратиться к врачу. Это не диагноз.">
   <meta name="theme-color" content="#f6f7fa">
   <meta property="og:title" content="ДермаСкрин — проверка родинки по фото">
-  <meta property="og:description" content="Загрузите снимок — нейросеть оценит сходство с опасными образованиями. Учебный проект, не медицинский прибор.">
+  <meta property="og:description" content="Загрузите снимок — автоматический анализ оценит сходство с опасными образованиями. Учебный проект, не медицинский прибор.">
   <meta property="og:type" content="website">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
@@ -35,13 +35,13 @@
       <div class="intro">
         <p class="eyebrow">Учебный проект · не медицинский прибор</p>
         <h1 id="page-title">Проверьте родинку по фото</h1>
-        <p class="lead">Загрузите снимок — нейросеть оценит, насколько он похож на опасное образование, и подскажет, стоит ли показаться дерматологу.</p>
+        <p class="lead">Загрузите снимок — автоматический анализ оценит, насколько он похож на опасное образование, и подскажет, стоит ли показаться дерматологу.</p>
         <ul class="hero-facts">
           <li>Работает прямо в браузере</li>
           <li>Фото не отправляется на сервер</li>
           <li>Результат за несколько секунд</li>
         </ul>
-        <p class="scope-note">Это не диагноз и не замена врачу. Если родинка меняется, зудит, кровоточит или отличается от других — обратитесь к дерматологу, даже если модель ничего не нашла.</p>
+        <p class="scope-note">Это не диагноз и не замена врачу. Если родинка меняется, зудит, кровоточит или отличается от других — обратитесь к дерматологу, даже если анализ ничего не заподозрил.</p>
       </div>
 
       <form class="upload-panel" id="upload-form" novalidate>
@@ -79,11 +79,12 @@
           <p id="file-format">JPG, PNG или WebP до 15 МБ</p>
           <p id="file-name" aria-live="polite"></p>
         </div>
+        <p class="capture-hint">Снимите один участок крупно, при хорошем свете. Проверьте, что он в фокусе и без бликов.</p>
 
         <p class="form-error" id="file-error" role="alert" hidden></p>
 
         <button type="submit" class="action" id="submit-button">Проверить снимок</button>
-        <p class="model-status" id="model-status" aria-live="polite">Модель загрузится при первом анализе — это займёт несколько секунд.</p>
+        <p class="model-status" id="model-status" aria-live="polite">Данные для анализа загрузятся при первом запуске — это займёт несколько секунд.</p>
 
         <div class="examples">
           <p>Нет снимка под рукой? Попробуйте пример:</p>
@@ -101,42 +102,25 @@
       <a class="back-link" href="#top" id="result-back"><span aria-hidden="true">‹</span> Проверить другой снимок</a>
       <div class="workbench result-workbench">
         <div class="result-copy">
-          <p class="capture-label" id="result-badge">Результат</p>
-          <h2 id="result-title">Обработка результата</h2>
+          <h2 id="result-title">Результат анализа</h2>
           <p class="result-lead" id="result-lead"></p>
-
-          <div class="score-block" id="score-block">
-            <div class="score-row" id="score-row-main">
-              <div class="score-head"><span id="score-main-label">Сходство с опасными образованиями</span><b id="score-main-value">–</b></div>
-              <div class="bar"><i id="score-main-bar"></i></div>
-            </div>
-            <div class="score-row" id="score-row-second" hidden>
-              <div class="score-head"><span>Сходство с другими раками кожи</span><b id="score-second-value">–</b></div>
-              <div class="bar"><i id="score-second-bar"></i></div>
-            </div>
-            <p class="score-note" id="score-note">Оценка модели от 0 до 100 — это не вероятность болезни. Модель может ошибаться.</p>
-          </div>
-
-          <div class="verdict" id="verdict" hidden>
-            <p class="verdict-title">Что можно сделать</p>
-            <ul class="next-steps" id="next-steps"></ul>
-          </div>
-
-          <p class="caution" id="caution">Модель может ошибаться и не заменяет врача. Решение о проверке принимает дерматолог.</p>
+          <a class="guide-link" href="#abcde">Памятка ABCDE <span aria-hidden="true">↓</span></a>
 
           <details class="analysis-details">
-            <summary>Как модель получила результат</summary>
+            <summary>Детали анализа</summary>
             <dl class="metrics" id="details-metrics"></dl>
-            <p id="details-model"></p>
-            <p class="analysis-note">Порог тревоги выбран на валидационной части и зафиксирован до проверки на тесте. Фото обработано локально в браузере и никуда не отправлялось.</p>
+            <p class="score-note">Балл анализа не показывает вероятность заболевания.</p>
+            <p class="analysis-note" id="details-fact"></p>
           </details>
+
+          <p class="caution">Автоматический анализ может ошибаться и не заменяет врача. Решение о проверке принимает дерматолог.</p>
 
           <button type="button" class="action action-secondary" id="again-button">Проверить другой снимок</button>
         </div>
 
         <div class="photo-stage">
           <figure class="photo-result">
-            <img id="result-photo" alt="Ваш снимок">
+            <img id="result-photo" alt="Загруженный снимок">
             <figcaption><span id="result-capture">Снимок</span><span id="result-dimensions"></span></figcaption>
           </figure>
         </div>
@@ -146,23 +130,23 @@
     <section class="info-section" id="how" aria-labelledby="how-title">
       <div class="info-head">
         <h2 id="how-title">Как это работает</h2>
-        <p>Фото остаётся в вашем браузере: модель целиком загружается на устройство, а снимок никуда не отправляется.</p>
+        <p>Фото остаётся в вашем браузере: данные для анализа загружаются на устройство, а снимок никуда не отправляется.</p>
       </div>
       <ol class="steps">
         <li>
           <span class="step-number" aria-hidden="true">1</span>
           <h3>Выбираете снимок</h3>
-          <p>Подойдёт фото с телефона или снимок через дерматоскоп. Чем резче и ближе снята родинка, тем полезнее результат.</p>
+          <p>Подойдёт фото с телефона или снимок через дерматоскоп.</p>
         </li>
         <li>
           <span class="step-number" aria-hidden="true">2</span>
-          <h3>Модель сравнивает</h3>
-          <p>Нейросеть обучена на открытых наборах дерматоскопических и клинических снимков и оценивает визуальное сходство с опасными образованиями.</p>
+          <h3>Анализ оценивает</h3>
+          <p>Автоматический анализ оценивает снимок и показывает, насколько он похож на опасное образование.</p>
         </li>
         <li>
           <span class="step-number" aria-hidden="true">3</span>
           <h3>Получаете подсказку</h3>
-          <p>Если сходство высокое — сайт предложит записаться к дерматологу. Если низкое — напомнит, за чем наблюдать и когда идти к врачу.</p>
+          <p>Если сходство высокое — сайт предложит показать родинку дерматологу. Если низкое — напомнит, в каких случаях визит к врачу всё равно нужен.</p>
         </li>
       </ol>
 
@@ -170,8 +154,8 @@
         <h3>Что важно знать</h3>
         <ul>
           <li><strong>Это учебный проект.</strong> Сайт не медицинское изделие, не ставит диагноз и не заменяет осмотр.</li>
-          <li><strong>Модель ошибается в обе стороны.</strong> Может пропустить опасное образование и может лишний раз встревожить. На дерматоскопических снимках она находит около 60% меланом и ошибочно отмечает около 10% доброкачественных; на обычных фото с телефона чувствительность ниже.</li>
-          <li><strong>Данные для обычных фото</strong> — клинические снимки с телефона (PAD-UFES-20), а не домашние фотографии. На домашнем фото ошибок может быть больше.</li>
+          <li><strong>Автоматический анализ ошибается в обе стороны.</strong> Он может пропустить опасное образование и может лишний раз встревожить. На дерматоскопических снимках анализ находит около 60% меланом и ошибочно отмечает около 10% доброкачественных; на обычных фото с телефона чувствительность ниже.</li>
+          <li><strong>Что проверяли.</strong> Дерматоскопический режим проверяли на снимках через дерматоскоп. Режим обычных фото — на клинических снимках со смартфона (PAD-UFES-20); точность на домашних снимках ещё не проверяли.</li>
           <li><strong>Решение всегда за врачом.</strong> Если вас что-то насторожило — не ждите «плохого» результата сайта, просто запишитесь к дерматологу.</li>
         </ul>
       </div>
@@ -218,7 +202,7 @@
 
   <footer class="site-footer shell" id="top">
     <div class="footer-main">
-      <p class="footer-disclaimer">ИИ может ошибаться. Это не диагноз. Если вы что-то заподозрили — лучше сходить к врачу.</p>
+      <p class="footer-disclaimer">Автоматический анализ может ошибаться. Это не диагноз. Если вы что-то заподозрили — лучше сходить к врачу.</p>
       <p>Снимки обрабатываются локально в браузере и не сохраняются. Проект учебный и не является медицинским изделием.</p>
     </div>
     <div class="footer-links">

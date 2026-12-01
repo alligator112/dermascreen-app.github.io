@@ -1,44 +1,27 @@
 {% extends 'base.html' %}
-{% block title %}Результат — ДермаСкрин{% endblock %}
+{% block title %}Результат анализа — ДермаСкрин{% endblock %}
 
 {% block content %}
 <main class="shell result-page {{ 'is-danger' if verdict.danger else 'is-calm' }}">
   <a class="back-link" href="{{ url_for('index', style=style) }}"><span aria-hidden="true">‹</span> Проверить другой снимок</a>
   <section class="workbench result-workbench" aria-labelledby="result-title">
     <div class="result-copy">
-      <p class="capture-label">{{ verdict.badge }}</p>
       <h2 id="result-title">{{ verdict.title }}</h2>
       <p class="result-lead">{{ verdict.lead }}</p>
-
-      <div class="score-block">
-        {% for score in verdict.scores %}
-        <div class="score-row">
-          <div class="score-head"><span>{{ score.label }}</span><b>{{ score.value }}</b></div>
-          <div class="bar"><i style="width: {{ score.width }}%"></i></div>
-        </div>
-        {% endfor %}
-        <p class="score-note">{{ verdict.note }}</p>
-      </div>
-
-      <div class="verdict">
-        <p class="verdict-title">Что можно сделать</p>
-        <ul class="next-steps">
-          {% for step in verdict.steps %}<li>{{ step }}</li>{% endfor %}
-        </ul>
-      </div>
-
-      <p class="caution">Модель может ошибаться и не заменяет врача. Решение о проверке принимает дерматолог.</p>
+      <a class="guide-link" href="#abcde">Памятка ABCDE <span aria-hidden="true">↓</span></a>
 
       <details class="analysis-details">
-        <summary>Как модель получила результат</summary>
+        <summary>Детали анализа</summary>
         <dl class="metrics">
           {% for term, value in verdict.metrics %}
           <div><dt>{{ term }}</dt><dd>{{ value }}</dd></div>
           {% endfor %}
         </dl>
-        <p>{{ verdict.model_line }}</p>
-        <p class="analysis-note">Порог выбран на валидации и зафиксирован до проверки на тесте. Снимок обработан локально и не сохраняется.</p>
+        <p class="score-note">Балл анализа не показывает вероятность заболевания.</p>
+        <p class="analysis-note">{{ verdict.fact }}</p>
       </details>
+
+      <p class="caution">Автоматический анализ может ошибаться и не заменяет врача. Решение о проверке принимает дерматолог.</p>
 
       <a class="action action-secondary" href="{{ url_for('index', style=style) }}">Проверить другой снимок</a>
     </div>

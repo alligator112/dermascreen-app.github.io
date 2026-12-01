@@ -4,7 +4,7 @@
 
 ## 1. Ссылка и коммит
 
-- **Сайт:** https://olegclaudecode2000-cloud.github.io/dermascreen/
+- **Сайт:** https://dermascreen-app.github.io/
 - **Ветка:** `gh-pages`
 - **Коммит выпуска:** `20ca87d` («Site 2.1: clear wording and simplified result screen»)
 - **Предыдущий выпуск:** `880d98c` / `61677a3`
@@ -82,3 +82,7 @@ README и `docs/05` по-прежнему разделяют результат�
 3. Проверить, что в README и `docs/05` цифры версии сайта и сводка по пяти фолдам
    по-прежнему разделены.
 4. Если понадобится откат публикации: `git push origin 880d98c:gh-pages` (без force).
+
+## 7. Примечание после переименования аккаунта (1 декабря 2026)
+
+Аккаунт GitHub переименован в `dermascreen-app`, репозиторий — в `dermascreen-app.github.io`. Сайт теперь доступен по адресу <https://dermascreen-app.github.io/>; последняя публикация — коммит `9aeadee`. Старый адрес `olegclaudecode2000-cloud.github.io/dermascreen/` отвечает 404 (GitHub Pages не делает редиректы страниц при переименовании аккаунта), редиректы репозиториев сохранены.

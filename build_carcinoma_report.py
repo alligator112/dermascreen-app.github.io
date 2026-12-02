@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Генератор отчёта этапа 3 (План/27) из recomputed_metrics.json.
+Генератор отчёта по эксперименту PAD-UFES-20 из recomputed_metrics.json.
 
 Запуск:  venv\\Scripts\\python.exe build_carcinoma_report.py [run_dir]
 """
@@ -13,7 +13,6 @@ import pandas as pd
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, 'data', 'pad_ufes_20')
 OUT = os.path.join(BASE, 'model', 'experiments', 'phone_carcinoma_v1')
-REPORT = os.path.join(BASE, 'План', '27_Отчёт_DeepSeek_меланома_и_другие_раки_на_фото.md')
 VARIANTS = ['multiclass', 'dualhead']
 FOLDS = [0, 1, 2, 3, 4]
 
@@ -52,10 +51,6 @@ def main():
     a('# Результаты: MEL и другие раки кожи на обычных фото (PAD-UFES-20)')
     a('')
     fp_frac = config.get('fp_limit_frac', 27 / 477)
-    a('Дата: 30 ноября 2026. Прогон выполнен на Tesla T4 в Colab по протоколу из '
-      '[файла 26](26_Задание_DeepSeek_меланома_и_другие_раки_на_фото.md), проверенному '
-      'в [записке Pro](30_Передача_Pro_для_запуска_Flash.md). Сайт не менялся.')
-    a('')
     a('Протокол: очищенный манифест 2 271 снимок, прежние 5 групповых фолдов по пациентам, '
       'внутреннее деление 80/20 по группам, MobileNetV2 (ImageNet, RGB 224×224, Rescaling внутри), '
       'два этапа (10 эпох головы LR 1e-3, 5 эпох fine-tune LR 1e-5), веса классов только по '
@@ -227,12 +222,10 @@ def main():
     a('venv\\Scripts\\python.exe build_carcinoma_report.py     # этот отчёт')
     a('```')
     a('')
-    a('Итог проверяет Codex.')
-
-    os.makedirs(os.path.dirname(REPORT), exist_ok=True)
-    with open(REPORT, 'w', encoding='utf-8') as f:
+    report_path = os.path.join(run_dir, 'report.md')
+    with open(report_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
-    print('Отчёт:', REPORT)
+    print('Отчёт:', report_path)
 
 
 if __name__ == '__main__':

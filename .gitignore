@@ -28,3 +28,6 @@ node_modules/
 
 # Рабочие материалы
 /План/
+
+/tests/browser/test-results/
+/tests/browser/playwright-report/

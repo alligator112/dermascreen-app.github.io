@@ -1,0 +1,11 @@
+{
+  "name": "dermascreen-browser-tests",
+  "private": true,
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@tensorflow/tfjs": "4.22.0"
+  }
+}

@@ -1,6 +1,4 @@
-/* ДермаСкрин — анализ снимка в браузере.
-   Данные для анализа загружаются с этого же сайта и работают локально.
-   Снимок не покидает устройство. */
+/* Анализ снимка в браузере. */
 (() => {
   'use strict';
 
@@ -8,15 +6,15 @@
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'dermascreen-theme';
   const INPUT_SIZE = 224;
+  const MAX_PIXELS = 24_000_000;
 
   const state = {
     file: null,
     objectUrl: null,
-    type: 'photo',
-    models: { photo: null, dermoscopy: null },
-    loading: { photo: null, dermoscopy: null },
-    busy: false
+    captureType: 'photo',
+    operation: null
   };
+  const modelLoads = new Map();
 
   const el = {
     form: $('upload-form'),
@@ -38,7 +36,8 @@
     resultCapture: $('result-capture'),
     resultDimensions: $('result-dimensions'),
     again: $('again-button'),
-    back: $('result-back')
+    back: $('result-back'),
+    workbench: document.querySelector('.workbench')
   };
 
   /* ---------- Оформление ---------- */
@@ -95,26 +94,47 @@
     if (file.size > CFG.maxFileBytes) {
       return `Файл весит ${humanSize(file.size)} — это больше 15 МБ. Уменьшите снимок и попробуйте снова.`;
     }
-    if (file.size < 1024) return 'Файл слишком маленький — похоже, он повреждён. Выберите другой снимок.';
+    if (file.size === 0) return 'Файл пуст. Выберите другой снимок.';
     return '';
+  }
+
+  function updateSubmit() {
+    el.submit.disabled = Boolean(state.operation) || !state.file;
+    el.submit.textContent = state.operation ? 'Проверяю…' : 'Проверить снимок';
   }
 
   function setFile(file, sourceLabel) {
     const problem = validateFile(file);
-    if (problem) { showError(problem); return false; }
-    clearError();
-
     if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
-    state.file = file;
-    state.objectUrl = URL.createObjectURL(file);
+    state.file = problem ? null : file;
+    state.objectUrl = state.file ? URL.createObjectURL(state.file) : null;
 
-    el.preview.src = state.objectUrl;
-    el.preview.hidden = false;
-    el.prompt.hidden = true;
-    el.replace.hidden = false;
-    el.fileName.textContent = sourceLabel || `${file.name} · ${humanSize(file.size)}`;
-    el.submit.disabled = false;
-    return true;
+    if (state.objectUrl) {
+      el.preview.src = state.objectUrl;
+    } else {
+      el.preview.removeAttribute('src');
+      el.input.value = '';
+    }
+    el.preview.hidden = !state.file;
+    el.prompt.hidden = Boolean(state.file);
+    el.replace.hidden = !state.file;
+    el.fileName.textContent = state.file ? sourceLabel || `${file.name} · ${humanSize(file.size)}` : '';
+    showError(problem);
+    updateSubmit();
+    return !problem;
+  }
+
+  function cancelOperation() {
+    state.operation?.abort();
+    state.operation = null;
+    setStatus('');
+    updateSubmit();
+  }
+
+  function selectFile(file) {
+    cancelOperation();
+    clearResult();
+    setFile(file);
   }
 
   function clearResult() {
@@ -123,29 +143,18 @@
   }
 
   /* ---------- Загрузка данных для анализа ---------- */
-  function loadModel(type) {
-    if (state.models[type]) return Promise.resolve(state.models[type]);
-    if (state.loading[type]) return state.loading[type];
-
-    setStatus('Загружаем данные для анализа… Это займёт несколько секунд.', 'busy');
-
-    state.loading[type] = (async () => {
-      if (typeof window.tf === 'undefined') {
-        throw new Error('TFJS_UNAVAILABLE');
-      }
-      await window.tf.ready();
-      const model = await window.tf.loadLayersModel(`${CFG.models[type].url}?v=${CFG.version}`);
-      state.models[type] = model;
-      setStatus('Данные для анализа загружены. Можно проверить снимок.', 'ready');
-      return model;
-    })();
-
-    state.loading[type].catch(() => {
-      state.loading[type] = null;
-      setStatus('Не удалось загрузить данные для анализа. Проверьте интернет и попробуйте ещё раз.');
-    });
-
-    return state.loading[type];
+  function loadModel(captureType) {
+    if (!modelLoads.has(captureType)) {
+      const load = (async () => {
+        if (!window.tf) throw new Error('TFJS_UNAVAILABLE');
+        await window.tf.ready();
+        const url = CFG.models[captureType].url;
+        return window.tf.loadLayersModel(url + '?v=' + CFG.version);
+      })();
+      modelLoads.set(captureType, load);
+      load.catch(() => modelLoads.delete(captureType));
+    }
+    return modelLoads.get(captureType);
   }
 
   /* ---------- Подготовка снимка ---------- */
@@ -155,21 +164,25 @@
         return await createImageBitmap(file, { imageOrientation: 'from-image' });
       } catch (e) { /* запасной вариант ниже */ }
     }
-    return await new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('DECODE_FAILED'));
-      image.src = URL.createObjectURL(file);
-    });
+    const url = URL.createObjectURL(file);
+    try {
+      return await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('DECODE_FAILED'));
+        image.src = url;
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   function toTensor(image) {
-    // Масштабируем так же, как при обучении: bilinear с полупиксельными центрами.
-    // Своя реализация нужна, потому что resizeBilinear в TF.js использует другую сетку.
-    const maxPixels = 2_500_000;
-    const width = image.width || image.naturalWidth || INPUT_SIZE;
-    const height = image.height || image.naturalHeight || INPUT_SIZE;
-    const scale = Math.min(1, Math.sqrt(maxPixels / (width * height)));
+    // Для крупных кадров ограничиваем размер буфера Canvas.
+    const maxCanvasPixels = 2_500_000;
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    const scale = Math.min(1, Math.sqrt(maxCanvasPixels / (width * height)));
     const sourceWidth = Math.max(1, Math.round(width * scale));
     const sourceHeight = Math.max(1, Math.round(height * scale));
 
@@ -179,6 +192,8 @@
     const context = canvas.getContext('2d', { willReadFrequently: true });
     context.imageSmoothingEnabled = scale < 1;
     context.imageSmoothingQuality = 'high';
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, sourceWidth, sourceHeight);
     context.drawImage(image, 0, 0, sourceWidth, sourceHeight);
     const source = context.getImageData(0, 0, sourceWidth, sourceHeight).data;
 
@@ -188,6 +203,7 @@
     const lastX = sourceWidth - 1;
     const lastY = sourceHeight - 1;
 
+    // Полупиксельные центры соответствуют сетке tf.image.resize при обучении.
     for (let y = 0; y < INPUT_SIZE; y++) {
       const sourceY = Math.min(lastY, Math.max(0, (y + 0.5) * stepY - 0.5));
       const y0 = Math.floor(sourceY);
@@ -225,44 +241,53 @@
   const DANGER_LEAD = 'Запишитесь на очный осмотр и покажите врачу этот снимок. Автоматический анализ может ошибаться.';
   const CALM_LEAD = 'Если родинка появилась недавно, отличается от других, меняет размер, форму или цвет, зудит или кровоточит, запишитесь к дерматологу. По результату анализа исключить рак кожи нельзя.';
 
-  function detailsRows(type, values) {
-    const cfg = CFG.models[type];
-    if (type === 'dermoscopy') {
-      return [
-        ['Балл анализа', percent(values[0])],
-        ['Порог предупреждения', percent(cfg.threshold)]
-      ];
+  function describePrediction(captureType, values) {
+    const config = CFG.models[captureType];
+    const isDermoscopy = captureType === 'dermoscopy';
+    const expectedLength = isDermoscopy ? 1 : 6;
+    if (values.length !== expectedLength || !values.every(value => value >= 0 && value <= 1)) {
+      throw new Error('INVALID_SCORES');
     }
-    const melanoma = values[0];
-    const otherCancer = values[1] + values[2];
-    return [
-      ['Балл анализа: меланома', percent(melanoma)],
-      ['Порог предупреждения: меланома', percent(cfg.thresholds.melanoma)],
-      ['Балл анализа: другие раки кожи', percent(otherCancer)],
-      ['Порог предупреждения: другие раки кожи', percent(cfg.thresholds.otherCancer)]
-    ];
+
+    const calmTitle = 'Когда стоит показать родинку врачу';
+    if (isDermoscopy) {
+      const [score] = values;
+      const danger = score >= config.threshold;
+      return {
+        danger,
+        title: danger ? 'Покажите родинку дерматологу' : calmTitle,
+        metrics: [
+          ['Балл анализа', percent(score)],
+          ['Порог предупреждения', percent(config.threshold)]
+        ]
+      };
+    }
+
+    // Порядок выходов указан в config.js. Предупреждение по другим ракам учитывает BCC и SCC.
+    const [melanoma, bcc, scc] = values;
+    const otherCancer = bcc + scc;
+    const danger = melanoma >= config.thresholds.melanoma || otherCancer >= config.thresholds.otherCancer;
+    return {
+      danger,
+      title: danger ? 'Покажите этот участок кожи дерматологу' : calmTitle,
+      metrics: [
+        ['Балл анализа: меланома', percent(melanoma)],
+        ['Порог предупреждения: меланома', percent(config.thresholds.melanoma)],
+        ['Балл анализа: другие раки кожи', percent(otherCancer)],
+        ['Порог предупреждения: другие раки кожи', percent(config.thresholds.otherCancer)]
+      ]
+    };
   }
 
-  function renderResult(type, values, image) {
-    const cfg = CFG.models[type];
-    let danger;
-    let title;
-    if (type === 'dermoscopy') {
-      danger = values[0] >= cfg.threshold;
-      title = danger ? 'Покажите родинку дерматологу' : 'Когда стоит показать родинку врачу';
-    } else {
-      const melanoma = values[0];
-      const otherCancer = values[1] + values[2];
-      danger = melanoma >= cfg.thresholds.melanoma || otherCancer >= cfg.thresholds.otherCancer;
-      title = danger ? 'Покажите этот участок кожи дерматологу' : 'Когда стоит показать родинку врачу';
-    }
+  function renderResult({ captureType, objectUrl }, values, width, height) {
+    const { danger, title, metrics } = describePrediction(captureType, values);
 
     el.title.textContent = title;
     el.lead.textContent = danger ? DANGER_LEAD : CALM_LEAD;
     el.result.classList.toggle('is-danger', danger);
     el.result.classList.toggle('is-calm', !danger);
 
-    el.detailsMetrics.replaceChildren(...detailsRows(type, values).map(([term, value]) => {
+    el.detailsMetrics.replaceChildren(...metrics.map(([term, value]) => {
       const wrap = document.createElement('div');
       const dt = document.createElement('dt');
       dt.textContent = term;
@@ -271,77 +296,129 @@
       wrap.append(dt, dd);
       return wrap;
     }));
-    el.detailsFact.textContent = cfg.fact;
+    el.detailsFact.textContent = CFG.models[captureType].fact;
 
-    el.resultPhoto.src = state.objectUrl;
-    el.resultCapture.textContent = type === 'dermoscopy' ? 'Дерматоскопия' : 'Обычное фото';
-    const width = image.width || 0;
-    const height = image.height || 0;
+    el.resultPhoto.src = objectUrl;
+    el.resultCapture.textContent = captureType === 'dermoscopy' ? 'Дерматоскопия' : 'Обычное фото';
     el.resultDimensions.textContent = width && height ? `${width} × ${height} пикс.` : '';
 
     el.result.hidden = false;
-    document.querySelector('.workbench').hidden = true;
+    el.workbench.hidden = true;
     el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
     el.title.setAttribute('tabindex', '-1');
     el.title.focus({ preventScroll: true });
   }
 
-  async function analyze() {
-    if (state.busy) return;
-    const problem = validateFile(state.file);
-    if (problem) { showError(problem); return; }
+  async function fetchExample(button, signal) {
+    const response = await fetch(button.dataset.example, { signal });
+    if (!response.ok) throw new Error('EXAMPLE_FAILED');
+    const blob = await response.blob();
+    const name = button.dataset.example.split('/').pop();
+    return new File([blob], name, { type: blob.type || 'image/jpeg' });
+  }
 
-    state.busy = true;
-    el.submit.disabled = true;
-    el.submit.textContent = 'Проверяю…';
+  async function analyze(exampleButton = null) {
+    if (state.operation && !exampleButton) return;
+
+    cancelOperation();
+    const operation = new AbortController();
+    const { signal } = operation;
+    state.operation = operation;
+    updateSubmit();
     clearError();
     clearResult();
 
+    let image;
+    let prediction;
+    let stage = 'file';
     try {
-      const model = await loadModel(state.type);
-      setStatus('Анализируем снимок…', 'busy');
-
-      const image = await decodeImage(state.file);
-      const tensor = toTensor(image);
-      let prediction;
-      try {
-        prediction = model.predict(tensor);
-        const values = await prediction.data();
-        renderResult(state.type, Array.from(values), image);
-      } finally {
-        tensor.dispose();
-        if (prediction) prediction.dispose();
+      if (exampleButton) {
+        stage = 'example';
+        setStatus('Загружаем пример снимка…', 'busy');
+        const example = await fetchExample(exampleButton, signal);
+        if (signal.aborted) return;
+        if (!setFile(example, 'Пример снимка')) {
+          setStatus('');
+          return;
+        }
+        state.captureType = exampleButton.dataset.type;
+        const radio = el.form.elements.capture;
+        radio.value = state.captureType;
+        el.input.value = '';
       }
+
+      // Все асинхронные шаги одного запуска используют один снимок и один режим.
+      const { file, captureType, objectUrl } = state;
+      const problem = validateFile(file);
+      if (problem) {
+        showError(problem);
+        setStatus('');
+        return;
+      }
+
+      stage = 'decode';
+      setStatus('Подготавливаем снимок…', 'busy');
+      image = await decodeImage(file);
+      if (signal.aborted) return;
+      signal.addEventListener('abort', () => image.close?.(), { once: true });
+      const width = image.naturalWidth || image.width;
+      const height = image.naturalHeight || image.height;
+      if (Math.min(width, height) < INPUT_SIZE || width * height > MAX_PIXELS) {
+        showError(width * height > MAX_PIXELS
+          ? 'Снимок больше 24 мегапикселей. Уменьшите его разрешение.'
+          : 'Нужен снимок не меньше 224 × 224 пикселей.');
+        setStatus('');
+        return;
+      }
+
+      stage = 'load';
+      setStatus('Загружаем данные для анализа…', 'busy');
+      const model = await loadModel(captureType);
+      if (signal.aborted) return;
+
+      stage = 'predict';
+      setStatus('Анализируем снимок…', 'busy');
+      prediction = window.tf.tidy(() => model.predict(toTensor(image)));
+      const values = await prediction.data();
+      if (signal.aborted) return;
+      renderResult({ captureType, objectUrl }, values, width, height);
       setStatus('Анализ готов. Можно проверить другой снимок.', 'ready');
-      el.submit.textContent = 'Проверить снимок';
     } catch (error) {
+      if (signal.aborted) return;
       console.error(error);
-      const message = error && error.message === 'TFJS_UNAVAILABLE'
+      const messages = {
+        example: 'Не удалось загрузить пример. Выберите свой снимок.',
+        decode: 'Снимок не открылся. Выберите исправный файл JPEG, PNG или WebP.',
+        load: 'Не удалось загрузить данные для анализа. Проверьте интернет и попробуйте ещё раз.',
+        predict: 'Не удалось выполнить анализ. Попробуйте ещё раз или выберите другой снимок.'
+      };
+      showError(error.message === 'TFJS_UNAVAILABLE'
         ? 'Не удалось загрузить данные для анализа. Проверьте интернет и обновите страницу.'
-        : 'Не удалось запустить анализ. Попробуйте ещё раз или выберите другой снимок.';
-      showError(message);
+        : messages[stage] || messages.predict);
       setStatus('');
-      el.submit.textContent = 'Проверить снимок';
     } finally {
-      state.busy = false;
-      el.submit.disabled = false;
+      prediction?.dispose();
+      image?.close?.();
+      if (state.operation === operation) {
+        state.operation = null;
+        updateSubmit();
+      }
     }
   }
 
   function resetView() {
     clearResult();
     clearError();
-    document.querySelector('.workbench').hidden = false;
-    el.submit.textContent = 'Проверить снимок';
-    el.submit.disabled = !state.file;
-    document.querySelector('.workbench').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.workbench.hidden = false;
+    updateSubmit();
+    el.workbench.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /* ---------- События ---------- */
   function initEvents() {
     el.input.addEventListener('change', () => {
       const file = el.input.files && el.input.files[0];
-      if (file && setFile(file)) clearResult();
+      if (file) selectFile(file);
     });
 
     ['dragenter', 'dragover'].forEach((name) => {
@@ -358,39 +435,20 @@
     });
     el.picker.addEventListener('drop', (event) => {
       const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-      if (file && setFile(file)) clearResult();
+      if (file) selectFile(file);
     });
 
     document.querySelectorAll('input[name="capture"]').forEach((radio) => {
       radio.addEventListener('change', () => {
-        state.type = radio.value;
+        cancelOperation();
+        state.captureType = radio.value;
         clearResult();
-        loadModel(state.type).catch(() => {});
+        loadModel(state.captureType).catch(() => {});
       });
     });
 
     document.querySelectorAll('[data-example]').forEach((button) => {
-      button.addEventListener('click', async () => {
-        const url = button.dataset.example;
-        const type = button.dataset.type;
-        const radio = document.querySelector(`input[name="capture"][value="${type}"]`);
-        if (radio) { radio.checked = true; state.type = type; }
-        try {
-          setStatus('Загружаем пример снимка…', 'busy');
-          const response = await fetch(url);
-          if (!response.ok) throw new Error('EXAMPLE_FAILED');
-          const blob = await response.blob();
-          const name = url.split('/').pop() || 'example.jpg';
-          const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
-          if (setFile(file, 'Пример снимка')) {
-            await analyze();
-          }
-        } catch (error) {
-          console.error(error);
-          showError('Не удалось загрузить пример. Выберите свой снимок.');
-          setStatus('');
-        }
-      });
+      button.addEventListener('click', () => analyze(button));
     });
 
     el.form.addEventListener('submit', (event) => {
@@ -416,5 +474,6 @@
 
   initTheme();
   initEvents();
+  updateSubmit();
   initPreload();
 })();

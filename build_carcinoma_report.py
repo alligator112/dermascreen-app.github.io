@@ -8,10 +8,8 @@
 import json
 import os
 import sys
-import pandas as pd
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(BASE, 'data', 'pad_ufes_20')
 OUT = os.path.join(BASE, 'model', 'experiments', 'phone_carcinoma_v1')
 VARIANTS = ['multiclass', 'dualhead']
 FOLDS = [0, 1, 2, 3, 4]

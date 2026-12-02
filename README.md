@@ -8,7 +8,7 @@
 [Запасной адрес](https://dermascreen.pages.dev/) ·
 [Документация](docs/00_Оглавление.md)
 
-![Экран результата](docs/media/site-result.jpg)
+![Экран результата на примере обычной родинки](docs/media/site-result-nevus.jpg)
 
 ## Как пользоваться
 

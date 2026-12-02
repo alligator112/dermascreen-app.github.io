@@ -3,7 +3,7 @@
 
 {% block content %}
 <main class="shell result-page {{ 'is-danger' if verdict.danger else 'is-calm' }}">
-  <a class="back-link" href="{{ url_for('index', style=style) }}"><span aria-hidden="true">‹</span> Проверить другой снимок</a>
+  <a class="back-link" href="{{ url_for('index') }}"><span aria-hidden="true">‹</span> Проверить другой снимок</a>
   <section class="workbench result-workbench" aria-labelledby="result-title">
     <div class="result-copy">
       <h2 id="result-title">{{ verdict.title }}</h2>
@@ -23,7 +23,7 @@
 
       <p class="caution">Автоматический анализ может ошибаться и не заменяет врача. Решение о проверке принимает дерматолог.</p>
 
-      <a class="action action-secondary" href="{{ url_for('index', style=style) }}">Проверить другой снимок</a>
+      <a class="action action-secondary" href="{{ url_for('index') }}">Проверить другой снимок</a>
     </div>
 
     <div class="photo-stage">

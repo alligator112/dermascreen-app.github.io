@@ -4,7 +4,6 @@
 
   const CFG = window.DERMASCREEN;
   const $ = (id) => document.getElementById(id);
-  const THEME_KEY = 'dermascreen-theme';
   const INPUT_SIZE = 224;
   const MAX_PIXELS = 24_000_000;
 
@@ -39,27 +38,6 @@
     back: $('result-back'),
     workbench: document.querySelector('.workbench')
   };
-
-  /* ---------- Оформление ---------- */
-  function applyTheme(theme) {
-    document.documentElement.setAttribute('data-style', theme === 'ink' ? 'ink' : 'light');
-    document.querySelectorAll('[data-theme]').forEach((button) => {
-      button.setAttribute('aria-pressed', String(button.dataset.theme === theme));
-    });
-    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* приватный режим */ }
-  }
-
-  function initTheme() {
-    let theme = null;
-    try { theme = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
-    if (!theme) {
-      theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'light';
-    }
-    applyTheme(theme);
-    document.querySelectorAll('[data-theme]').forEach((button) => {
-      button.addEventListener('click', () => applyTheme(button.dataset.theme));
-    });
-  }
 
   /* ---------- Сообщения ---------- */
   function setStatus(text, kind) {
@@ -472,7 +450,6 @@
     }
   }
 
-  initTheme();
   initEvents();
   updateSubmit();
   initPreload();

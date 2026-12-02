@@ -35,6 +35,62 @@ test('анализирует четыре встроенных примера и
   }
 });
 
+test('светлое оформление не зависит от системной темы и старой настройки', async ({ page }) => {
+  await page.addInitScript(() => {
+    try { localStorage.setItem('dermascreen-theme', 'ink'); } catch (e) { /* приватный режим */ }
+  });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+
+  await expect(page.locator('.styles')).toHaveCount(0);
+  await expect(page.locator('[data-theme]')).toHaveCount(0);
+  await expect(page.locator('html')).not.toHaveAttribute('data-style');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()))
+    .toBe('#f6f7fa');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
+  expect(await page.evaluate(() => getComputedStyle(document.body).color)).toBe('rgb(29, 33, 41)');
+});
+
+test('главная и результат работают на 390 и 1350 px', async ({ page }) => {
+  test.setTimeout(180_000);
+  for (const width of [390, 1350]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+
+    const ordinaryRow = page.locator('.example-buttons').nth(0);
+    const melanomaRow = page.locator('.example-buttons').nth(1);
+    await expect(ordinaryRow).toContainText('Обычная родинка, фото с телефона');
+    await expect(ordinaryRow).toContainText('Обычная родинка, дерматоскопия');
+    await expect(melanomaRow).toContainText('Меланома, фото с телефона');
+    await expect(melanomaRow).toContainText('Меланома, дерматоскопия');
+    const ordinary = await ordinaryRow.boundingBox();
+    const melanoma = await melanomaRow.boundingBox();
+    expect(ordinary.y).toBeLessThan(melanoma.y);
+
+    for (const [name, title, capture] of [
+      ['nev-phone', 'Когда стоит показать родинку врачу', 'Обычное фото'],
+      ['mel-dermoscopy', 'Покажите родинку дерматологу', 'Дерматоскопия']
+    ]) {
+      await example(page, name).click();
+      await expect(page.locator('#result-title')).toHaveText(title, { timeout: 15_000 });
+      await expect(page.locator('#result-capture')).toHaveText(capture);
+      const overflow = await page.evaluate(() =>
+        document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+
+      const guide = page.locator('#result .guide-link');
+      await expect(guide).toHaveAttribute('href', '#abcde');
+      await guide.click();
+      await expect(page).toHaveURL(/#abcde$/);
+      await expect(page.locator('#abcde')).toBeVisible();
+
+      await page.locator('#result-back').click();
+      await expect(page.locator('#result')).toBeHidden();
+      await expect(page.locator('#upload-form')).toBeVisible();
+    }
+  }
+});
+
 test('смена режима отменяет незавершённый анализ', async ({ page }) => {
   let release;
   const held = new Promise(resolve => { release = resolve; });

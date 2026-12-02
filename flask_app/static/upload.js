@@ -1,29 +1,5 @@
-/* Оформление, предпросмотр снимка и примеры для Flask-версии. */
-const themes = document.querySelectorAll('[data-theme]');
-const themeField = document.querySelector('input[name="style"]');
+/* Предпросмотр снимка и примеры для Flask-версии. */
 const MAX_BYTES = 15 * 1024 * 1024;
-
-for (const link of themes) {
-  link.addEventListener('click', (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    const style = link.dataset.theme;
-    document.documentElement.dataset.style = style;
-    for (const option of themes) {
-      if (option === link) option.setAttribute('aria-current', 'true');
-      else option.removeAttribute('aria-current');
-    }
-    if (themeField) themeField.value = style;
-    for (const home of document.querySelectorAll('[data-home]')) {
-      const url = new URL(home.href);
-      url.searchParams.set('style', style);
-      home.href = url;
-    }
-    const current = new URL(window.location.href);
-    current.searchParams.set('style', style);
-    history.replaceState(null, '', current);
-  });
-}
 
 const input = document.querySelector('#photo');
 if (input) {

@@ -27,24 +27,43 @@ class UploadTest(unittest.TestCase):
     def setUp(self):
         self.client = product.app.test_client()
 
-    def upload(self, data, *, capture='photo', style='light', name='image.png'):
-        return self.client.post('/predict', data={'photo': (data, name), 'capture': capture, 'style': style})
+    def upload(self, data, *, capture='photo', name='image.png'):
+        return self.client.post('/predict', data={'photo': (data, name), 'capture': capture})
 
     def assertNoModelWord(self, html):
         self.assertNotIn('модел', html.lower(), 'в интерфейсе не должно быть слова «модель»')
 
-    def test_both_styles_render_upload_without_gallery(self):
-        for style in ('light', 'ink'):
-            response = self.client.get(f'/?style={style}')
-            html = response.get_data(as_text=True)
-            self.assertIn(f'data-style="{style}"', html)
-            self.assertIn('name="photo"', html)
-            self.assertIn('id="abcde"', html)
-            self.assertIn('Проверьте родинку по фото', html)
-            self.assertIn('Снимите один участок крупно', html)
-            self.assertIn('Автоматический анализ может ошибаться', html)
-            self.assertNotIn('Балл анализа', html)
-            self.assertNoModelWord(html)
+    def assertLightOnly(self, html):
+        self.assertNotIn('data-style=', html)
+        self.assertNotIn('data-theme', html)
+        self.assertNotIn('Графит', html)
+        self.assertNotIn('name="style"', html)
+        self.assertNotIn('?style=', html)
+
+    def test_light_theme_only_upload_page(self):
+        for path in ('/', '/?style=ink'):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                html = response.get_data(as_text=True)
+                self.assertLightOnly(html)
+                self.assertIn('name="photo"', html)
+                self.assertIn('id="abcde"', html)
+                self.assertIn('Проверьте родинку по фото', html)
+                self.assertIn('Снимите один участок крупно', html)
+                self.assertIn('Автоматический анализ может ошибаться', html)
+                self.assertNotIn('Балл анализа', html)
+                self.assertNoModelWord(html)
+
+    def test_result_page_has_no_theme_switch(self):
+        with patch.object(product, 'score_photo', return_value=PHONE_SCORE):
+            response = self.upload(image_bytes())
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertLightOnly(html)
+        self.assertIn('href="/"', html)
+        self.assertIn('Памятка ABCDE', html)
+        self.assertNoModelWord(html)
 
     def test_heic_is_rejected_with_hint(self):
         response = self.upload(io.BytesIO(b'\x00\x00\x00\x18ftypheic'), name='photo.heic')

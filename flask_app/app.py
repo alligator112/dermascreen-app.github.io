@@ -39,7 +39,6 @@ IMG_SIZE = (224, 224)
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
 MAX_PIXELS = 24_000_000
 FORMATS = {'JPEG', 'PNG', 'WEBP'}
-STYLES = {'light', 'ink'}
 CAPTURE_TYPES = {'photo': 'Обычное фото', 'dermoscopy': 'Дерматоскопия'}
 HEIC_SUFFIXES = ('.heic', '.heif')
 
@@ -49,13 +48,8 @@ _bundles = {}
 _bundle_lock = Lock()
 
 
-def selected_style():
-    style = request.args.get('style', request.form.get('style', 'light'))
-    return style if style in STYLES else 'light'
-
-
 def show_upload(error=None, status=200, capture='photo'):
-    return render_template('index.html', style=selected_style(), error=error,
+    return render_template('index.html', error=error,
                            capture=capture, capture_types=CAPTURE_TYPES), status
 
 
@@ -219,7 +213,7 @@ def index():
 
 @app.errorhandler(413)
 def photo_too_large(error):
-    return render_template('index.html', style='light', capture='photo', capture_types=CAPTURE_TYPES,
+    return render_template('index.html', capture='photo', capture_types=CAPTURE_TYPES,
                            error='Файл больше 15 МБ. Выберите снимок меньшего размера.'), 413
 
 
@@ -244,7 +238,7 @@ def predict():
         return show_upload('Анализ сейчас недоступен. Попробуйте ещё раз позже.', 503, capture)
 
     verdict = build_verdict(capture, result)
-    return render_template('result.html', style=selected_style(), capture=CAPTURE_TYPES[capture],
+    return render_template('result.html', capture=CAPTURE_TYPES[capture],
                            photo=preview_url(photo), dimensions=photo.size, verdict=verdict)
 
 

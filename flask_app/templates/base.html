@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-style="{{ style }}">
+<html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,16 +12,12 @@
 </head>
 <body>
   <header class="site-header shell">
-    <a class="wordmark" href="{{ url_for('index', style=style) }}" data-home aria-label="ДермаСкрин — на главную">
+    <a class="wordmark" href="{{ url_for('index') }}" aria-label="ДермаСкрин — на главную">
       <span class="brand-mark" aria-hidden="true"></span>ДермаСкрин
     </a>
     <nav class="header-nav" aria-label="Разделы">
-      <a href="{{ url_for('index', style=style) }}#how">Как это работает</a>
-      <a href="{{ url_for('index', style=style) }}#abcde">Памятка ABCDE</a>
-      <div class="styles" role="group" aria-label="Оформление">
-        <a href="{{ url_for('index', style='light') }}" data-theme="light" {% if style == 'light' %}aria-current="true"{% endif %}>Светлый</a>
-        <a href="{{ url_for('index', style='ink') }}" data-theme="ink" {% if style == 'ink' %}aria-current="true"{% endif %}>Графит</a>
-      </div>
+      <a href="{{ url_for('index') }}#how">Как это работает</a>
+      <a href="{{ url_for('index') }}#abcde">Памятка ABCDE</a>
     </nav>
   </header>
   {% block content %}{% endblock %}
